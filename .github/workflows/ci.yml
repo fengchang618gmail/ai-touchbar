@@ -14,4 +14,4 @@ jobs:
       - run: ./build.sh
       - run: |
           codesign --verify --strict --deep 'build/Codex Touch Bar.app'
-          lipo -verify_arch arm64 x86_64 'build/Codex Touch Bar.app/Contents/MacOS/CodexTouchBar'
+          xcrun lipo 'build/Codex Touch Bar.app/Contents/MacOS/CodexTouchBar' -verify_arch arm64 x86_64
