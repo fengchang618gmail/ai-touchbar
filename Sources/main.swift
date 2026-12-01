@@ -37,10 +37,7 @@ case "--cowork-status":
 case "--snapshot":
     let snapshot = UsageMonitor(directory: codexDirectory()).refresh()
     print(snapshot.headline)
-    print(snapshot.session?.total.map { "\($0) token" } ?? "Token —")
-    for quota in snapshot.quotas {
-        print("\(quota.label) \(quota.used)%")
-    }
+    print(snapshot.compactRemaining)
 default:
     let app = NSApplication.shared
     let delegate = TouchBarApp()

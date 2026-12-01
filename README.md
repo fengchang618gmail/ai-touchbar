@@ -1,6 +1,6 @@
 # GPT · Claude Touch Bar
 
-**让 MacBook 的 Touch Bar 成为 AI 工作台：看状态、看 token，抬手确认审批。**
+**让 MacBook 的 Touch Bar 成为 AI 工作台：看状态、看额度余量，抬手确认审批。**
 
 一个原生 macOS 菜单栏 App。无需 API Key，无需 Python、Homebrew 或 Xcode。支持 Intel 和 Apple Silicon；没有 Touch Bar 的 Mac 同样可以通过菜单栏使用。
 
@@ -10,7 +10,7 @@
 
 ## 三步安装
 
-1. 在 [Releases](https://github.com/fengchang618gmail/codex-touch-bar/releases/latest) 下载 `Codex-Touch-Bar-1.0.0-universal.dmg` 并打开。
+1. 在 [Releases](https://github.com/fengchang618gmail/codex-touch-bar/releases/latest) 下载 `Codex-Touch-Bar-1.0.1-universal.dmg` 并打开。
 2. 把 **Codex Touch Bar** 拖入 **Applications（应用程序）**。
 3. 从 Applications 双击打开。App 会自动配置本用户的审批 Hooks，并默认开启登录自启动。
 
@@ -29,14 +29,17 @@
 | 功能 | GPT / Codex | Claude |
 | --- | --- | --- |
 | 工作、待命、完成、停止状态 | 本机 Codex 会话日志 | Code Hooks + Desktop Cowork 生命周期 |
-| token 用量 | 当前选中的本地会话累计 token | 最近本地 Claude Code 会话，含输入、输出和缓存 token |
-| 账户额度 | 日志最近上报、尚未过期的使用率及重置时间 | 暂不支持订阅额度 |
+| 额度余量 | 5 小时 / 7 天等窗口的剩余百分比 | 暂无可读取的余量，明确显示暂不可用 |
+| 用量参考（仅详情） | 本地会话累计已用 token | 最近本地 Claude Code 会话，含输入、输出和缓存 token |
+| 额度重置 | 日志最近上报、尚未过期的重置时间 | 暂不支持订阅额度 |
 | 同意 / 拒绝审批 | 客户端发出的 `PermissionRequest` Hooks | Claude Code / Desktop 本地 Code 的 `PermissionRequest` Hooks |
 | 没有 Touch Bar | 菜单栏查看与审批窗口 | 菜单栏查看与审批窗口 |
 
 Claude token 来自本机 `~/.claude/projects/` 日志，按消息 ID 去重，不代表 Cowork 或全账户用量。首次读取超过 8 MB 的单个会话时只统计尾部并标注「片段」；之后增量更新，避免反复扫描整份日志。尚无日志时显示暂无记录，不估算额度。
 
-GPT 的百分比是**已用**额度。token 为日志中的会话累计用量，包含重复上下文和缓存等客户端计数，不代表账单金额或本次回答字数。最新活跃会话优先，最多检查近期 8 条索引记录和今天 / 昨天的最近 4 个日志；不是全账户或所有历史聊天的汇总。
+GPT 卡片和菜单栏的百分比是**剩余**额度，按 `100 − 客户端上报的已用百分比` 计算。例如已用 61% 时显示「剩余 5h 39%」。客户端没有提供账户剩余 token 的绝对数量，因此不估算剩余多少枚 token。没有有效额度记录时显示「余量暂无数据」，不会用累计已用 token 代替。
+
+详情中的 token 仅作为已用量参考：它是日志中的本地会话累计用量，包含重复上下文和缓存等客户端计数，不代表账单金额或本次回答字数。最新活跃会话优先，最多检查近期 8 条索引记录和今天 / 昨天的最近 4 个日志；不是全账户或所有历史聊天的汇总。
 
 ## 在 Touch Bar 上审批
 
@@ -50,7 +53,7 @@ GPT 的百分比是**已用**额度。token 为日志中的会话累计用量，
 
 审批覆盖以客户端是否发出 Hooks 为准；不能接管所有 Codex app-server、ChatGPT 或 Claude Desktop 操作。**Cowork 当前仅支持状态检测，其独立审批流程尚未接入。** 无权限提示的操作也不会凭空生成审批。
 
-上面的照片由作者提供，拍摄于早期版本；公开版沿用双卡布局，随包角色使用项目原创绘制的蓝色机器人和橙色小螃蟹。照片中的客户端界面、品牌和标识属于各自权利人，本项目与 OpenAI、Anthropic、Apple 无隶属关系。
+上面的照片由作者提供，拍摄于显示已用量的早期版本；1.0.1 起改为显示剩余额度。公开版沿用双卡布局，随包角色使用项目原创绘制的蓝色机器人和橙色小螃蟹。照片中的客户端界面、品牌和标识属于各自权利人，本项目与 OpenAI、Anthropic、Apple 无隶属关系。
 
 ## 开机自启动、修复与卸载
 
@@ -67,6 +70,8 @@ GPT 的百分比是**已用**额度。token 为日志中的会话累计用量，
 本应用**不读取 API Key、不调用模型接口、不上传会话、不收集遥测、不监听网络端口**。无需填入任何模型密钥，也不增加模型调用。
 
 读取本机 Codex 状态索引与会话日志、Claude Code token 日志，以及 Claude Desktop Cowork 生命周期记录。工具摘要和完整参数通过仅本用户可访问的 Unix socket 传递并在本机显示。退出或超时不会默认批准。配置脚本和应用都不会替你信任 Codex Hooks。
+
+更多见[发布安全约定](docs/security.md)。
 
 Touch Bar 的跨应用常驻展示使用 macOS 私有接口，系统更新后可能失效；菜单栏仍可查看和操作。Cowork 检测依赖客户端本机记录格式，也可能随版本变化。某些 macOS 版本或受管理设备可能需要额外权限；本项目不会自动修改系统安全设置。
 
@@ -92,12 +97,12 @@ cd codex-touch-bar
 
 ## English quick start
 
-A native macOS companion for Codex and Claude: activity, local token usage and explicit approval controls on the Touch Bar, with a menu bar fallback on other Macs.
+A native macOS companion for Codex and Claude: activity, remaining quota and explicit approval controls on the Touch Bar, with a menu bar fallback on other Macs.
 
 1. Download the Universal DMG from [Releases](https://github.com/fengchang618gmail/codex-touch-bar/releases/latest).
 2. Drag **Codex Touch Bar** into **Applications**, then open it there.
 3. Hooks and launch at login are configured automatically. Review and trust the Codex hook in ChatGPT Settings → Hooks; restart or create a Claude Code session.
 
-Requires macOS 13+. Intel and Apple Silicon binaries are included. This release is ad-hoc signed, **not Apple-notarized**; if macOS blocks it, use **System Settings → Privacy & Security → Open Anyway**. Core UI is currently in Chinese. No API keys, telemetry, network listener, Python or Homebrew required. Claude subscription quota and Cowork approvals/token usage are not supported. Only explicit approval permits an operation; timeout hands control back to the original client.
+Requires macOS 13+. Intel and Apple Silicon binaries are included. This release is ad-hoc signed, **not Apple-notarized**; if macOS blocks it, use **System Settings → Privacy & Security → Open Anyway**. Core UI is currently in Chinese. No API keys, telemetry, network listener, Python or Homebrew required. Quota is shown as remaining percentages, not an estimated remaining token count. Used token totals are available only in details. Claude subscription quota and Cowork approvals/token usage are not supported. Only explicit approval permits an operation; timeout hands control back to the original client.
 
 Code and original artwork: [MIT](LICENSE). Documentation photographs are excluded from the reuse license.

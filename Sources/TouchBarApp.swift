@@ -221,26 +221,12 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ?? ordered.first(where: { $0.phase != .working })
     }
 
-    private var compactQuota: String {
-        snapshot.quotas.map { quota in
-            let window: String
-            if quota.minutes % 1440 == 0 {
-                window = "\(quota.minutes / 1440)d"
-            } else if quota.minutes % 60 == 0 {
-                window = "\(quota.minutes / 60)h"
-            } else {
-                window = "\(quota.minutes)m"
-            }
-            return "\(window) \(Int(quota.used.rounded()))%"
-        }.joined(separator: " / ")
-    }
-
     private func updateViews() {
         if let panelRequestID, !Agent.allCases.contains(where: { currentRequest(for: $0)?.id == panelRequestID }) {
             self.panelRequestID = nil
             panel?.orderOut(nil)
         }
-        let usage = compactQuota.isEmpty ? snapshot.compactTokens : "\(snapshot.compactTokens) · \(compactQuota)"
+        let usage = snapshot.compactRemaining
         for (agent, card) in [(Agent.codex, gptCard), (.claude, claudeCard)] {
             let state = phase(for: agent)
             let request = currentRequest(for: agent)
@@ -263,12 +249,12 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 case .working: detail = "\(source) 正在处理任务"
                 case .done: detail = "\(source) 已完成当前任务"
                 case .failed: detail = "\(source) 任务已停止"
-                default: detail = claudeUsage?.compact ?? "Claude Desktop"
+                default: detail = "余量暂不可用"
                 }
             }
             card.render(phase: state, caption: text, detail: detail)
             card.showDecision(for: selected)
-            menuStates[agent]?.title = agent == .codex ? "GPT · \(text)    \(usage)" : "Claude · \(text)    \(claudeUsage?.compact ?? "Token —")"
+            menuStates[agent]?.title = agent == .codex ? "GPT · \(text)    \(usage)" : "Claude · \(text)    余量暂不可用"
             menuReviews[agent]?.isHidden = request == nil
         }
         loginItem?.title = LoginStartup.description
@@ -290,6 +276,9 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
                               "demo": currentRequest(for: agent)?.isDemo == true,
                               "inline": inlineRequests[agent] != nil,
                               "workingPreview": isPreviewingWork(agent),
+                              "remaining": agent == .codex ? snapshot.compactRemaining : "余量暂不可用",
+                              "display": (agent == .codex ? gptCard.item.customizationLabel : claudeCard.item.customizationLabel) ?? "",
+                              "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
                               "activitySource": agent == .claude ? (claudeActivity?.source ?? "") : "Codex"] as [String: Any])
         })
         guard let data = try? JSONSerialization.data(withJSONObject: states, options: .sortedKeys),
@@ -385,15 +374,19 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         var lines: [String]
         if agent == .codex {
             let total = snapshot.session?.total?.formatted(.number) ?? "暂无记录"
-            lines = ["会话累计 token  \(total)"]
+            lines = ["账户剩余额度（客户端最近上报）"]
             lines += snapshot.quotas.map { value in
                 let reset = Date(timeIntervalSince1970: value.resets).formatted(date: .abbreviated, time: .shortened)
-                return "\(value.label)额度  已用 \(Int(value.used.rounded()))%  ·  \(reset) 重置"
+                let remaining = value.remainingPercent.map { "\(Int($0.rounded()))%" } ?? "暂无数据"
+                return "\(value.label)额度  剩余 \(remaining)  ·  \(reset) 重置"
             }
-            if snapshot.quotas.isEmpty { lines.append("账户额度  暂无记录") }
+            if snapshot.quotas.isEmpty { lines.append("账户余量  暂无记录") }
+            lines.append("客户端未提供剩余 token 的绝对数量；上方为窗口额度的剩余百分比。")
+            lines.append("用量参考：本地会话累计已用 token  \(total)")
         } else {
-            lines = ["跟踪 Claude Desktop 的 Cowork 与本地 Code 会话。",
-                     "最近本地 Code 会话：\(claudeUsage?.compact ?? "暂无 token 记录")",
+            lines = ["账户余量暂不可用：客户端没有提供可读取的剩余额度。",
+                     "跟踪 Claude Desktop 的 Cowork 与本地 Code 会话。",
+                     "用量参考：最近本地 Code 会话累计已用 \(claudeUsage?.compact ?? "暂无 token 记录")",
                      "包含输入、输出、缓存创建与缓存读取；按消息 ID 去重。",
                      "Claude 订阅额度与 Cowork token 暂不可用。"]
         }

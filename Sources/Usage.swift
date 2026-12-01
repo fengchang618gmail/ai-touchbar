@@ -15,6 +15,17 @@ struct Quota {
     let used: Double
     let resets: Double
 
+    var remainingPercent: Double? {
+        guard used.isFinite else { return nil }
+        return min(100, max(0, 100 - used))
+    }
+
+    var shortWindow: String {
+        if minutes % 1440 == 0 { return "\(minutes / 1440)d" }
+        if minutes % 60 == 0 { return "\(minutes / 60)h" }
+        return "\(minutes)m"
+    }
+
     var label: String {
         if minutes % 1440 == 0 { return "\(minutes / 1440)天" }
         if minutes % 60 == 0 { return "\(minutes / 60)小时" }
@@ -148,11 +159,13 @@ struct UsageSnapshot {
         }
     }
 
-    var compactTokens: String {
-        guard let total = session?.total else { return "Token —" }
-        if total >= 1_000_000 { return String(format: "%.2fM", Double(total) / 1_000_000) + " token" }
-        if total >= 1000 { return String(format: "%.1fk", Double(total) / 1000) + " token" }
-        return "\(total) token"
+    var compactRemaining: String {
+        let windows = quotas.compactMap { quota -> String? in
+            guard quota.resets > Date().timeIntervalSince1970,
+                  let percent = quota.remainingPercent else { return nil }
+            return "\(quota.shortWindow) \(Int(percent.rounded()))%"
+        }
+        return windows.isEmpty ? "余量暂无数据" : "剩余 " + windows.joined(separator: " / ")
     }
 }
 
