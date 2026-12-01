@@ -159,7 +159,9 @@ final class AgentCard {
         let heading = attributed(display.caption, color: phase.color, size: 9, weight: .semibold)
         let todayText = display.today.map { attributed($0, color: NSColor(white: 0.92, alpha: 1), size: 8.5, weight: .semibold) }
         let detailColor = phase == .approval ? tint : NSColor(white: 0.81, alpha: 1)
-        let text = attributed(display.detail, color: detailColor, size: 9, weight: .medium)
+        let regularText = attributed(display.detail, color: detailColor, size: 9, weight: .medium)
+        let text = regularText.size().width > 117
+            ? attributed(display.detail, color: detailColor, size: 8.5, weight: .medium) : regularText
         let width: CGFloat = 214
         let columnWidth = min(76, max(48, width - 37 - min(117, ceil(text.size().width)) - 6))
         if abs(columnWidth - modelViewport) > 4 { modelEpoch = now }

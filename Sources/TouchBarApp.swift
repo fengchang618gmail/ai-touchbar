@@ -24,6 +24,7 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let gptCard = AgentCard(agent: .codex)
     private let claudeCard = AgentCard(agent: .claude)
     private let menuStates: [Agent: NSMenuItem] = [.codex: NSMenuItem(), .claude: NSMenuItem()]
+    private let claudeModelSourceItem = NSMenuItem()
     private let menuReviews: [Agent: NSMenuItem] = [.codex: NSMenuItem(), .claude: NSMenuItem()]
     private lazy var trayButton = button("GPT · Claude", #selector(showBar))
 
@@ -164,6 +165,10 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 review.action = agent == .codex ? #selector(openGPT) : #selector(openClaude)
                 menu.addItem(review)
             }
+            if agent == .claude {
+                claudeModelSourceItem.isEnabled = false
+                menu.addItem(claudeModelSourceItem)
+            }
         }
         menu.addItem(.separator())
         let login = NSMenuItem(title: LoginStartup.description, action: #selector(toggleLogin), keyEquivalent: "")
@@ -269,6 +274,7 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
             menuStates[agent]?.title = "\(agent.name) · \(text)    \(today) · \(agent == .codex ? usage : "余量未知")"
             menuReviews[agent]?.isHidden = request == nil
         }
+        claudeModelSourceItem.title = "Claude 模型来源：\(claudeModel?.client ?? "未知")"
         loginItem?.title = LoginStartup.description
         loginItem?.state = LoginStartup.status == .enabled ? .on : .off
         let pending = Agent.allCases.filter { currentRequest(for: $0) != nil }.count
@@ -323,6 +329,8 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
                               "workingPreview": isPreviewingWork(agent),
                               "model": currentModel(agent)?.id ?? "",
                               "modelEffort": currentModel(agent)?.effort ?? "",
+                              "modelClient": agent == .codex ? "Codex" : (claudeModel?.client ?? "未知"),
+                              "modelEffortSource": agent == .codex ? "turn_context.effort" : (claudeModel?.effortSource ?? "记录未上报"),
                               "modelLabel": agent == .codex ? gptCard.modelLabel : claudeCard.modelLabel,
                               "modelOverflow": agent == .codex ? gptCard.modelOverflows : claudeCard.modelOverflows,
                               "modelAnimated": agent == .codex ? (gptCard.needsMarquee && inControlStrip && !animationsPaused) : (claudeCard.needsMarquee && inControlStrip && !animationsPaused),
@@ -449,6 +457,10 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         let model = currentModel(agent)
         lines.insert("最近上报模型：\(model?.fullName ?? "未知")\n来源：\(agent == .codex ? "Codex turn_context" : (claudeModel?.source ?? "暂无记录"))\n客户端未产生新记录时，这里保留最近一次上报，不代表尚未使用的新选择。", at: 0)
+        if agent == .claude {
+            let effort = model?.effort.flatMap { $0 == "unknown" ? nil : $0 } ?? "未知（此记录未上报）"
+            lines.insert("模型客户端：\(claudeModel?.client ?? "未知")\n思考等级：\(effort)\n思考等级来源：\(claudeModel?.effortSource ?? "没有明确等级，不从模型名称或 token 预算推断")\n今日用量为本机 Code 与 Desktop Agent 日志的合计，不代表只来自这个客户端。", at: 1)
+        }
         if let today = daily[agent] {
             let since = today.since.formatted(date: .abbreviated, time: .shortened)
             let tokens = today.isLoading ? "统计中" : (today.tokens.map { $0.formatted(.number) } ?? "未知")

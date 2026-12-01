@@ -54,7 +54,7 @@ case "--render-preview":
         let model = demo ? ModelIdentity(id: "custom-research-agent-ultra-long-context-special-model-preview")
             : (agent == .codex ? snapshot.session?.model : claudeModel)
         card.render(phase: .working, caption: "工作中",
-                    detail: demo ? (agent == .codex ? "剩余 5h85% 7d23%" : "余量未知") : (agent == .codex ? snapshot.compactRemaining : "余量未知"),
+                    detail: demo ? (agent == .codex ? "剩余 5h85% / 7d23%" : "余量未知") : (agent == .codex ? snapshot.compactRemaining : "余量未知"),
                     today: demo ? "今日 12.34M" : today.compact, model: model, now: 0)
         card.animate(at: elapsed, allowMotion: true)
         print("\(agent.name): label=\(card.modelLabel) overflow=\(card.modelOverflows)")

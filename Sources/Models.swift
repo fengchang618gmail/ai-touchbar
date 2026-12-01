@@ -13,7 +13,7 @@ struct ModelIdentity: Equatable {
         self.effort = level.flatMap { !$0.isEmpty && $0.count <= 24 ? $0 : nil }
     }
 
-    var fullName: String { id + (effort.map { " · " + $0 } ?? "") }
+    var fullName: String { id + (effort.map { $0 == "unknown" ? " · 思考等级未知" : " · " + $0 } ?? "") }
 
     var variants: [String] {
         var base = id.replacingOccurrences(of: "^(?:openai|anthropic)/", with: "", options: [.regularExpression, .caseInsensitive])
@@ -36,9 +36,9 @@ struct ModelIdentity: Equatable {
                 base = base.replacingOccurrences(of: " " + word, with: " " + word.capitalized)
             }
         }
-        let humanEffort = effort.map { " " + $0.capitalized } ?? ""
+        let humanEffort = effort.map { $0 == "unknown" ? " 思考未知" : " " + $0.capitalized } ?? ""
         let shortEffort = effort.map {
-            " " + (["minimal":"Min", "low":"L", "medium":"M", "high":"H", "xhigh":"XH", "max":"Max", "ultra":"U"][$0] ?? $0)
+            " " + (["minimal":"Min", "low":"L", "medium":"M", "high":"H", "xhigh":"XH", "max":"Max", "ultra":"U", "unknown":"?", "none":"Off"][$0] ?? $0)
         } ?? ""
         let short = base.replacingOccurrences(of: "GPT-", with: "GPT")
             .replacingOccurrences(of: " Sonnet", with: "Sonnet")
@@ -71,6 +71,8 @@ struct ModelObservation {
     let identity: ModelIdentity
     let timestamp: TimeInterval
     let source: String
+    var client: String? = nil
+    var effortSource: String? = nil
 }
 
 enum ModelLogReader {
@@ -87,9 +89,41 @@ enum ModelLogReader {
         if type == "assistant", let message = record["message"] as? [String: Any] { name = message["model"] as? String }
         else if type == "system" { name = record["model"] as? String }
         else { return nil }
-        guard let name, let identity = ModelIdentity(id: name) else { return nil }
+        let level = claudeEffort(record)
+        guard let name, let identity = ModelIdentity(id: name, effort: level?.value ?? "unknown") else { return nil }
         return ModelObservation(identity: identity, timestamp: UsageMonitor.parseTimestamp(record["timestamp"] as? String) ?? 0,
-                                source: type == "assistant" ? "Claude assistant.model" : "Claude session model")
+                                source: type == "assistant" ? "Claude assistant.model" : "Claude session model",
+                                client: claudeClient(record), effortSource: level?.source)
+    }
+
+    static func claudeEffort(_ record: [String: Any]) -> (value: String, source: String)? {
+        let message = record["message"] as? [String: Any] ?? [:]
+        let reasoning = message["reasoning"] as? [String: Any] ?? [:]
+        let candidates: [(String, Any?)] = [
+            ("perTurnEffort", record["perTurnEffort"]),
+            ("message.reasoning_effort", message["reasoning_effort"]),
+            ("message.reasoning.effort", reasoning["effort"]),
+            ("message.effort", message["effort"]),
+            ("reasoning_effort", record["reasoning_effort"]),
+            ("effort", record["effort"])
+        ]
+        for (source, raw) in candidates {
+            guard let value = raw as? String,
+                  let normalized = ModelIdentity(id: "model", effort: value)?.effort else { continue }
+            return (normalized, source)
+        }
+        return nil
+    }
+
+    static func claudeClient(_ record: [String: Any], url: URL? = nil) -> String {
+        if url?.pathComponents.contains("local-agent-mode-sessions") == true { return "Claude Desktop · 本地 Agent" }
+        let entry = (record["entrypoint"] as? String ?? "").lowercased()
+        if entry.contains("cowork") { return "Claude Desktop · Cowork" }
+        if entry.contains("desktop") { return "Claude Desktop · Code" }
+        if entry.contains("vscode") || entry.contains("vs-code") { return "Claude Code · VS Code" }
+        if entry == "cli" || entry.contains("terminal") || entry.contains("claude-cli") { return "Claude Code · 终端" }
+        if entry.contains("sdk") { return "Claude Code SDK" }
+        return "Claude Code · 入口未知"
     }
 
     /// Scan backwards in bounded chunks. Preserve lines crossing a chunk boundary.
@@ -116,13 +150,17 @@ enum ModelLogReader {
                 let key = agent == .codex ? "\"turn_context\"" : "\"model"
                 guard line.range(of: Data(key.utf8)) != nil,
                       let record = (try? JSONSerialization.jsonObject(with: Data(line))) as? [String: Any] else { continue }
-                if let model = agent == .codex ? codex(record) : claude(record) { return model }
+                if var model = agent == .codex ? codex(record) : claude(record) {
+                    if agent == .claude { model.client = claudeClient(record, url: url) }
+                    return model
+                }
                 // A billing model is only a fallback; never replace an explicit response model with it.
                 if agent == .claude, fallback == nil, record["type"] as? String == "result",
                    let models = record["modelUsage"] as? [String: Any], models.count == 1,
-                   let name = models.keys.first, let identity = ModelIdentity(id: name) {
+                   let name = models.keys.first, let identity = ModelIdentity(id: name, effort: claudeEffort(record)?.value ?? "unknown") {
                     fallback = ModelObservation(identity: identity,
-                        timestamp: UsageMonitor.parseTimestamp(record["timestamp"] as? String) ?? 0, source: "Claude result model (fallback)")
+                        timestamp: UsageMonitor.parseTimestamp(record["timestamp"] as? String) ?? 0,
+                        source: "Claude result model (fallback)", client: claudeClient(record, url: url), effortSource: claudeEffort(record)?.source)
                 }
             }
             if suffix.count > 8_388_608 { break }

@@ -107,15 +107,15 @@ expect(claudeMonitor.refresh()?.tokens == 54, "incremental Claude line completes
 try Data("{broken\n".utf8).write(to: transcript)
 expect(claudeMonitor.refresh() == nil, "Claude malformed transcript has no fabricated count")
 let future = Date().timeIntervalSince1970 + 3600
-expect(snapshot.compactRemaining == "剩余 5h58% 7d—", "reported 42 percent used is displayed as 58 percent remaining")
-expect(UsageSnapshot(quotas: [Quota(minutes: 300, used: 61, resets: future), Quota(minutes: 10080, used: 58, resets: future)]).compactRemaining == "剩余 5h39% 7d42%", "both quota windows show remaining percentages without used token count")
+expect(snapshot.compactRemaining == "剩余 5h58% / 7d—", "reported 42 percent used is displayed as 58 percent remaining")
+expect(UsageSnapshot(quotas: [Quota(minutes: 300, used: 61, resets: future), Quota(minutes: 10080, used: 58, resets: future)]).compactRemaining == "剩余 5h39% / 7d42%", "both quota windows show remaining percentages without used token count")
 expect(Quota(minutes: 300, used: 0, resets: future).remainingPercent == 100, "unused quota has 100 percent remaining")
 expect(Quota(minutes: 300, used: 100, resets: future).remainingPercent == 0, "exhausted quota has zero remaining")
 expect(Quota(minutes: 300, used: 110, resets: future).remainingPercent == 0, "over-limit quota never has negative remaining")
 expect(Quota(minutes: 300, used: -10, resets: future).remainingPercent == 100, "negative source value never exceeds 100 remaining")
 expect(Quota(minutes: 300, used: .nan, resets: future).remainingPercent == nil, "invalid quota does not fabricate a remaining value")
-expect(UsageSnapshot().compactRemaining == "剩余 5h— 7d—", "missing quotas do not fall back to used token count")
-expect(UsageSnapshot(quotas: [Quota(minutes: 300, used: 20, resets: 0)]).compactRemaining == "剩余 5h待刷新 7d—", "expired quota does not show stale remaining percentage")
+expect(UsageSnapshot().compactRemaining == "剩余 5h— / 7d—", "missing quotas do not fall back to used token count")
+expect(UsageSnapshot(quotas: [Quota(minutes: 300, used: 20, resets: 0)]).compactRemaining == "剩余 5h待刷新 / 7d—", "expired quota does not show stale remaining percentage")
 
 // Deterministic local-midnight statistics, independent of file names and creation dates.
 var shanghai = Calendar(identifier: .gregorian)
@@ -193,7 +193,7 @@ let weekly: [String: Any] = ["used_percent":75.0,"window_minutes":10080,"resets_
 try (record(["type":"token_count","rate_limits":["primary":quota,"secondary":weekly]]) + record(["type":"token_count","rate_limits":["secondary":weekly]])).write(to: quotaFile)
 let merged = UsageMonitor(directory: quotaRoot).refresh()
 expect(merged.quotas.count == 2 && merged.compactRemaining.contains("5h58%"), "partial quota update preserves five-hour window")
-expect(UsageSnapshot(quotas: [Quota(minutes:300,used:10,resets:0), Quota(minutes:10080,used:75,resets:future)]).compactRemaining == "剩余 5h待刷新 7d25%", "expired five-hour quota stays visible while waiting for refreshed data")
+expect(UsageSnapshot(quotas: [Quota(minutes:300,used:10,resets:0), Quota(minutes:10080,used:75,resets:future)]).compactRemaining == "剩余 5h待刷新 / 7d25%", "expired five-hour quota stays visible while waiting for refreshed data")
 expect(UsageMonitor.parseTimestamp("2026-12-01T00:00:00+08:00") == dayStart, "ISO timestamps without fractional seconds support local midnight accounting")
 // A large cross-midnight conversation still needs its pre-midnight baseline.
 let largeRoot = root.appendingPathComponent("large-daily")
@@ -270,4 +270,31 @@ try modelHandle.write(contentsOf:modelContext("gpt-6.2-sol"));try modelHandle.cl
 expect(modelMonitor.refresh().session?.model?.id == "gpt-6.2-sol", "a new turn changes the displayed model without restarting")
 expect(ModelIdentity(id:"gpt-6.1-sol",effort:"  ")?.effort == nil, "empty reasoning effort does not add a meaningless suffix")
 expect(ModelIdentity(id:"gpt-6.1-sol",effort:String(repeating:"x",count:1000))?.effort == nil, "oversized effort metadata does not expand the marquee label")
+
+
+var desktopResponse = responseModel
+desktopResponse["entrypoint"] = "claude-desktop-3p"
+desktopResponse["effort"] = "high"
+desktopResponse["perTurnEffort"] = NSNull()
+let desktopIdentity = ModelLogReader.claude(desktopResponse)!
+expect(desktopIdentity.identity.effort == "high", "Claude reads the actual logged high effort instead of silently dropping it")
+expect(desktopIdentity.client == "Claude Desktop · Code", "Desktop Code entrypoint is not mistaken for terminal Claude Code")
+expect(desktopIdentity.effortSource == "effort", "the effort label retains its explicit source field")
+desktopResponse["perTurnEffort"] = "medium"
+expect(ModelLogReader.claude(desktopResponse)?.identity.effort == "medium", "per-turn effort overrides default session effort")
+var echoed = responseModel
+echoed["effort"] = "low"
+echoed["message"] = ["id":"echoed","model":"gpt-6.1-sol","reasoning_effort":"xhigh"]
+expect(ModelLogReader.claude(echoed)?.identity.effort == "xhigh", "explicit response reasoning effort overrides a general session value")
+let unreported = ModelLogReader.claude(responseModel)!
+expect(unreported.identity.effort == "unknown" && unreported.identity.fullName.contains("未知"), "missing Claude effort is visibly unknown, never defaulted to high")
+expect(unreported.identity.variants.contains(where: { $0.hasSuffix(" ?") }), "unknown effort has a compact explicit question-mark label")
+expect(ModelLogReader.claudeClient(["entrypoint":"cli"]) == "Claude Code · 终端", "CLI entrypoint identifies terminal Code")
+expect(ModelLogReader.claudeClient(["entrypoint":"claude-vscode"]) == "Claude Code · VS Code", "VS Code entrypoint remains distinct")
+expect(ModelLogReader.claudeClient([:]).contains("未知"), "a projects folder alone does not prove terminal origin")
+expect(ModelLogReader.claudeClient(["entrypoint":"cli"],url:URL(fileURLWithPath:"/tmp/local-agent-mode-sessions/session/audit.jsonl")) == "Claude Desktop · 本地 Agent", "a Desktop audit path identifies its host despite an internal CLI engine")
+try jsonLine(desktopResponse).write(to:modelFile)
+let observedDesktop = ModelLogReader.latest(in:modelFile,agent:.claude)!
+expect(observedDesktop.identity.effort == "medium" && observedDesktop.client == "Claude Desktop · Code", "the reverse reader carries effort and provenance into the model monitor")
+expect(UsageSnapshot(quotas:[Quota(minutes:300,used:15,resets:future),Quota(minutes:10080,used:75,resets:future)]).compactRemaining == "剩余 5h85% / 7d25%", "quota windows use a space-slash-space separator")
 print("\(checks) total checks passed")

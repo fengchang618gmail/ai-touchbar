@@ -188,7 +188,7 @@ struct UsageSnapshot {
         return "剩余 " + minutes.map { window in
             guard let quota = windows[window] else { return window == 300 ? "5h—" : "7d—" }
             return "\(quota.shortWindow)\(quota.remainingText())"
-        }.joined(separator: " ")
+        }.joined(separator: " / ")
     }
 }
 
