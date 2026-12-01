@@ -7,3 +7,19 @@ __pycache__/
 *.log
 .env
 .local/
+
+# Personal credentials, state and third-party development environments
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+auth.json
+*.sqlite*
+*.db
+node_modules/
+.venv/
+venv/
+__MACOSX/
+._*

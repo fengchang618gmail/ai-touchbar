@@ -6,7 +6,7 @@ version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$root
 mkdir -p "$root/dist"
 staging="$(mktemp -d)"
 trap 'rm -rf "$staging"' EXIT
-ditto "$root/build/Codex Touch Bar.app" "$staging/Codex Touch Bar.app"
+ditto --norsrc --noextattr --noqtn "$root/build/Codex Touch Bar.app" "$staging/Codex Touch Bar.app"
 ln -s /Applications "$staging/Applications"
 cp "$root/Resources/使用说明.html" "$staging/先读我.html"
 cp "$root/LICENSE" "$staging/LICENSE.txt"
@@ -19,7 +19,7 @@ if [[ -n "${NOTARY_PROFILE:-}" ]]; then
 fi
 hdiutil create -volname "Codex Touch Bar" -srcfolder "$staging" -ov -format UDZO \
   "$root/dist/Codex-Touch-Bar-$version-universal.dmg"
-ditto -c -k --sequesterRsrc --keepParent "$staging/Codex Touch Bar.app" \
+python3 "$root/scripts/zip-app.py" "$staging/Codex Touch Bar.app" \
   "$root/dist/Codex-Touch-Bar-$version-universal.zip"
 cd "$root/dist"
 shasum -a 256 "Codex-Touch-Bar-$version-universal.dmg" "Codex-Touch-Bar-$version-universal.zip" > SHA256SUMS.txt
