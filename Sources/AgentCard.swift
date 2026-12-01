@@ -28,6 +28,7 @@ final class AgentCard {
         let phase: CardPhase
         let caption: String
         let detail: String
+        let today: String?
     }
 
     private let agent: Agent
@@ -116,17 +117,18 @@ final class AgentCard {
         }
     }
 
-    func render(phase: CardPhase, caption: String, detail: String) {
-        let display = Display(phase: phase, caption: caption, detail: detail)
+    func render(phase: CardPhase, caption: String, detail: String, today: String? = nil) {
+        let display = Display(phase: phase, caption: caption, detail: detail, today: today)
         guard display != previous else { return }
         previous = display
         item.bezelColor = phase == .approval
             ? NSColor(srgbRed: 0.23, green: 0.15, blue: 0.07, alpha: 1)
             : tint.blended(withFraction: 0.87, of: .black)
-        item.customizationLabel = "\(agent.name) · \(caption)。\(detail)"
+        item.customizationLabel = "\(agent.name) · \(caption)。\(detail)" + (today.map { "。" + $0 } ?? "")
         let sprite = sprites[phase.rawValue] ?? sprites["idle"]
         let name = attributed(agent.name, color: tint, size: 11, weight: .bold)
-        let heading = attributed(caption, color: phase.color, size: 10, weight: .semibold)
+        let heading = attributed(caption, color: phase.color, size: 9, weight: .semibold)
+        let todayText = today.map { attributed($0, color: NSColor(white: 0.92, alpha: 1), size: 8.5, weight: .semibold) }
         let detailColor = phase == .approval ? tint : NSColor(white: 0.81, alpha: 1)
         let text = attributed(detail, color: detailColor, size: 10, weight: .medium)
 
@@ -142,7 +144,10 @@ final class AgentCard {
             let dotX = 37 + ceil(name.size().width) + 7
             phase.color.setFill()
             NSBezierPath(ovalIn: NSRect(x: dotX, y: 18, width: 4, height: 4)).fill()
-            heading.draw(at: NSPoint(x: dotX + 8, y: 13))
+            let todayX = todayText.map { rect.width - ceil($0.size().width) - 1 } ?? rect.width
+            heading.draw(with: NSRect(x: dotX + 8, y: 13, width: max(0, todayX - dotX - 12), height: 14),
+                         options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin])
+            todayText?.draw(at: NSPoint(x: todayX, y: 14))
             text.draw(with: NSRect(x: 37, y: 0, width: rect.width - 37, height: 13),
                       options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin])
             return true

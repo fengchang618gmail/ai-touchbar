@@ -10,7 +10,7 @@
 
 ## 三步安装
 
-1. 在 [Releases](https://github.com/fengchang618gmail/codex-touch-bar/releases/latest) 下载 `Codex-Touch-Bar-1.0.1-universal.dmg` 并打开。
+1. 在 [Releases](https://github.com/fengchang618gmail/codex-touch-bar/releases/latest) 下载 `Codex-Touch-Bar-1.0.2-universal.dmg` 并打开。
 2. 把 **Codex Touch Bar** 拖入 **Applications（应用程序）**。
 3. 从 Applications 双击打开。App 会自动配置本用户的审批 Hooks，并默认开启登录自启动。
 
@@ -29,17 +29,27 @@
 | 功能 | GPT / Codex | Claude |
 | --- | --- | --- |
 | 工作、待命、完成、停止状态 | 本机 Codex 会话日志 | Code Hooks + Desktop Cowork 生命周期 |
-| 额度余量 | 5 小时 / 7 天等窗口的剩余百分比 | 暂无可读取的余量，明确显示暂不可用 |
+| 额度余量 | 5h / 7d 两个位置始终保留；窗口重置等待上报时显示待刷新 | 读取不到时显示「余量未知」，不推断为无限 |
+| 今日用量（M） | 本地 00:00 起的 Codex 会话与归档增量 | 本地 00:00 起的 Code / 子会话与 Desktop Code / Cowork 已上报用量 |
 | 用量参考（仅详情） | 本地会话累计已用 token | 最近本地 Claude Code 会话，含输入、输出和缓存 token |
 | 额度重置 | 日志最近上报、尚未过期的重置时间 | 暂不支持订阅额度 |
 | 同意 / 拒绝审批 | 客户端发出的 `PermissionRequest` Hooks | Claude Code / Desktop 本地 Code 的 `PermissionRequest` Hooks |
 | 没有 Touch Bar | 菜单栏查看与审批窗口 | 菜单栏查看与审批窗口 |
 
-Claude token 来自本机 `~/.claude/projects/` 日志，按消息 ID 去重，不代表 Cowork 或全账户用量。首次读取超过 8 MB 的单个会话时只统计尾部并标注「片段」；之后增量更新，避免反复扫描整份日志。尚无日志时显示暂无记录，不估算额度。
+详情中的 Claude 会话参考 token 来自本机 `~/.claude/projects/` 日志，按消息 ID 去重，不代表 Cowork 或全账户用量。首次读取超过 8 MB 的单个会话时只统计尾部并标注「片段」；之后增量更新，避免反复扫描整份日志。尚无日志时显示暂无记录，不估算额度。
 
-GPT 卡片和菜单栏的百分比是**剩余**额度，按 `100 − 客户端上报的已用百分比` 计算。例如已用 61% 时显示「剩余 5h 39%」。客户端没有提供账户剩余 token 的绝对数量，因此不估算剩余多少枚 token。没有有效额度记录时显示「余量暂无数据」，不会用累计已用 token 代替。
+GPT 卡片和菜单栏的百分比是**剩余**额度，按 `100 − 客户端上报的已用百分比` 计算。例如已用 61% 时显示「剩余 5h 39%」。客户端没有提供账户剩余 token 的绝对数量，因此不估算剩余多少枚 token。5h / 7d 的位置始终保留：没有记录时显示 `—`，记录过期时显示「待刷新」，收到新报告后恢复百分比。不会把待刷新推断为 100%，也不会用累计已用 token 代替。
 
 详情中的 token 仅作为已用量参考：它是日志中的本地会话累计用量，包含重复上下文和缓存等客户端计数，不代表账单金额或本次回答字数。最新活跃会话优先，最多检查近期 8 条索引记录和今天 / 昨天的最近 4 个日志；不是全账户或所有历史聊天的汇总。
+
+## 今日 token 用量
+
+两张卡片右上角各自显示「今日 12.34M」之类的用量，**1M = 1,000,000 token**，统一保留两位小数。以 Mac 当前时区的今日 00:00 为起点，按日志中的上报时间归入当日，午夜自动切换；详情提供原始 token 数和起始时间。
+
+- Codex 跨本机会话和归档日志统计累计计数的增量。会话跨午夜时减去午夜前基线，重复记录与同一会话的日志副本不重复计入，不把总计数逐条相加。
+- Claude Code 包含子会话日志，按消息和 token 类别去重；统计输入、输出、缓存创建和缓存读取，跨午夜的流式消息只计新增量。Desktop Code / Cowork 使用 audit 日志的已上报结果汇总，并避免与覆盖的消息重复计入。尚未上报的 Cowork 用量需等待日志结果。
+- 首次后台扫描显示「今日 …M」，没有可读取来源时显示「今日 —M」。有可读取来源且当日无用量时为「今日 0.00M」。小于 0.005M 会四舍五入显示 0.00M，详情保留原始数字。
+- 这是本机可读取日志的统计，不能覆盖其他设备、没有日志的 Claude 普通聊天或全账户账单。历史扫描只执行一次，此后增量读取，并定期发现新日志；不调用模型或账户接口。
 
 ## 在 Touch Bar 上审批
 
@@ -53,7 +63,7 @@ GPT 卡片和菜单栏的百分比是**剩余**额度，按 `100 − 客户端�
 
 审批覆盖以客户端是否发出 Hooks 为准；不能接管所有 Codex app-server、ChatGPT 或 Claude Desktop 操作。**Cowork 当前仅支持状态检测，其独立审批流程尚未接入。** 无权限提示的操作也不会凭空生成审批。
 
-上面的照片由作者提供，拍摄于显示已用量的早期版本；1.0.1 起改为显示剩余额度。公开版沿用双卡布局，随包角色使用项目原创绘制的蓝色机器人和橙色小螃蟹。照片中的客户端界面、品牌和标识属于各自权利人，本项目与 OpenAI、Anthropic、Apple 无隶属关系。
+上面的照片由作者提供，拍摄于显示已用量的早期版本；1.0.1 起改为显示剩余额度，1.0.2 起增加双端今日 M 用量。公开版沿用双卡布局，随包角色使用项目原创绘制的蓝色机器人和橙色小螃蟹。照片中的客户端界面、品牌和标识属于各自权利人，本项目与 OpenAI、Anthropic、Apple 无隶属关系。
 
 ## 开机自启动、修复与卸载
 
@@ -103,6 +113,6 @@ A native macOS companion for Codex and Claude: activity, remaining quota and exp
 2. Drag **Codex Touch Bar** into **Applications**, then open it there.
 3. Hooks and launch at login are configured automatically. Review and trust the Codex hook in ChatGPT Settings → Hooks; restart or create a Claude Code session.
 
-Requires macOS 13+. Intel and Apple Silicon binaries are included. This release is ad-hoc signed, **not Apple-notarized**; if macOS blocks it, use **System Settings → Privacy & Security → Open Anyway**. Core UI is currently in Chinese. No API keys, telemetry, network listener, Python or Homebrew required. Quota is shown as remaining percentages, not an estimated remaining token count. Used token totals are available only in details. Claude subscription quota and Cowork approvals/token usage are not supported. Only explicit approval permits an operation; timeout hands control back to the original client.
+Requires macOS 13+. Intel and Apple Silicon binaries are included. This release is ad-hoc signed, **not Apple-notarized**; if macOS blocks it, use **System Settings → Privacy & Security → Open Anyway**. Core UI is currently in Chinese. No API keys, telemetry, network listener, Python or Homebrew required. Quota is shown as remaining percentages, not an estimated remaining token count. Used token totals are available only in details. Each card also shows today's local logged usage in M (one million tokens), starting at local midnight. Claude quota is shown as unknown, never inferred to be unlimited. Cowork usage is included when its audit result is reported; Cowork approvals remain unsupported. Only explicit approval permits an operation; timeout hands control back to the original client.
 
 Code and original artwork: [MIT](LICENSE). Documentation photographs are excluded from the reuse license.

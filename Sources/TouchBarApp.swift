@@ -11,6 +11,9 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let coworkMonitor = ClaudeDesktopMonitor()
     private let claudeUsageMonitor = ClaudeUsageMonitor()
     private var claudeUsage: ClaudeUsage?
+    private let codexDailyMonitor = DailyUsageMonitor(agent: .codex)
+    private let claudeDailyMonitor = DailyUsageMonitor(agent: .claude)
+    private var daily: [Agent: DailyUsage] = [:]
     private let monitorQueue = DispatchQueue(label: "local.codex.touchbar.usage", qos: .utility)
     private let logger = Logger(subsystem: "local.codex.touchbar", category: "app")
 
@@ -68,10 +71,13 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let snapshot = self.monitor.refresh()
             let cowork = self.coworkMonitor.refresh()
             let claudeUsage = self.claudeUsageMonitor.refresh()
+            let codexToday = self.codexDailyMonitor.refresh()
+            let claudeToday = self.claudeDailyMonitor.refresh()
             DispatchQueue.main.async { [weak self] in
                 self?.snapshot = snapshot
                 self?.coworkStatus = cowork
                 self?.claudeUsage = claudeUsage
+                self?.daily = [.codex: codexToday, .claude: claudeToday]
                 self?.updateViews()
             }
         }
@@ -244,17 +250,12 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
             } else if agent == .codex {
                 detail = usage
             } else {
-                let source = claudeActivity?.source ?? "Claude"
-                switch state {
-                case .working: detail = "\(source) 正在处理任务"
-                case .done: detail = "\(source) 已完成当前任务"
-                case .failed: detail = "\(source) 任务已停止"
-                default: detail = "余量暂不可用"
-                }
+                detail = "余量未知"
             }
-            card.render(phase: state, caption: text, detail: detail)
+            let today = daily[agent]?.compact ?? "今日 …M"
+            card.render(phase: state, caption: text, detail: detail, today: today)
             card.showDecision(for: selected)
-            menuStates[agent]?.title = agent == .codex ? "GPT · \(text)    \(usage)" : "Claude · \(text)    余量暂不可用"
+            menuStates[agent]?.title = "\(agent.name) · \(text)    \(today) · \(agent == .codex ? usage : "余量未知")"
             menuReviews[agent]?.isHidden = request == nil
         }
         loginItem?.title = LoginStartup.description
@@ -276,7 +277,11 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
                               "demo": currentRequest(for: agent)?.isDemo == true,
                               "inline": inlineRequests[agent] != nil,
                               "workingPreview": isPreviewingWork(agent),
-                              "remaining": agent == .codex ? snapshot.compactRemaining : "余量暂不可用",
+                              "remaining": agent == .codex ? snapshot.compactRemaining : "余量未知",
+                              "today": daily[agent]?.compact ?? "今日 …M",
+                              "todayTokens": daily[agent]?.tokens.map { $0 as Any } ?? NSNull(),
+                              "todayLoading": daily[agent]?.isLoading ?? true,
+                              "todaySince": daily[agent].map { ISO8601DateFormatter().string(from: $0.since) } ?? "",
                               "display": (agent == .codex ? gptCard.item.customizationLabel : claudeCard.item.customizationLabel) ?? "",
                               "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
                               "activitySource": agent == .claude ? (claudeActivity?.source ?? "") : "Codex"] as [String: Any])
@@ -377,18 +382,26 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
             lines = ["账户剩余额度（客户端最近上报）"]
             lines += snapshot.quotas.map { value in
                 let reset = Date(timeIntervalSince1970: value.resets).formatted(date: .abbreviated, time: .shortened)
-                let remaining = value.remainingPercent.map { "\(Int($0.rounded()))%" } ?? "暂无数据"
+                let remaining = value.remainingText()
                 return "\(value.label)额度  剩余 \(remaining)  ·  \(reset) 重置"
             }
             if snapshot.quotas.isEmpty { lines.append("账户余量  暂无记录") }
             lines.append("客户端未提供剩余 token 的绝对数量；上方为窗口额度的剩余百分比。")
             lines.append("用量参考：本地会话累计已用 token  \(total)")
         } else {
-            lines = ["账户余量暂不可用：客户端没有提供可读取的剩余额度。",
+            lines = ["余量未知：客户端没有提供可读取的剩余额度。",
                      "跟踪 Claude Desktop 的 Cowork 与本地 Code 会话。",
                      "用量参考：最近本地 Code 会话累计已用 \(claudeUsage?.compact ?? "暂无 token 记录")",
                      "包含输入、输出、缓存创建与缓存读取；按消息 ID 去重。",
-                     "Claude 订阅额度与 Cowork token 暂不可用。"]
+                     "Claude 订阅额度未知；Cowork 的今日用量以 audit 结果上报为准。"]
+        }
+        if let today = daily[agent] {
+            let since = today.since.formatted(date: .abbreviated, time: .shortened)
+            let tokens = today.isLoading ? "统计中" : (today.tokens.map { $0.formatted(.number) } ?? "未知")
+            lines.insert("\(today.compact)（\(tokens) token）\n从本地时间 \(since) 起，按日志上报时间统计；首次扫描时请稍候。", at: 0)
+            lines.append(agent == .codex
+                ? "今日统计覆盖本机 Codex 会话及归档日志，以累计 token 的增量去重；不是账户账单汇总。"
+                : "今日统计覆盖本机 Claude Code（含子会话）与 Desktop Code / Cowork audit 日志；包含输入、输出与缓存 token，结果汇总与消息不重复计入。")
         }
         if !inControlStrip { lines.append("触控栏入口不可用，菜单栏仍可操作。") }
         if !approvalsAvailable { lines.append("审批连接未启动。") }

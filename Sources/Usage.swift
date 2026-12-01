@@ -14,6 +14,19 @@ struct Quota {
     let minutes: Int
     let used: Double
     let resets: Double
+    let observedAt: Double
+
+    init(minutes: Int, used: Double, resets: Double, observedAt: Double = 0) {
+        self.minutes = minutes
+        self.used = used
+        self.resets = resets
+        self.observedAt = observedAt
+    }
+
+    func remainingText(at now: TimeInterval = Date().timeIntervalSince1970) -> String {
+        guard resets > now else { return "待刷新" }
+        return remainingPercent.map { "\(Int($0.rounded()))%" } ?? "未知"
+    }
 
     var remainingPercent: Double? {
         guard used.isFinite else { return nil }
@@ -127,10 +140,12 @@ private final class Rollout {
                           let percent = bucket["used_percent"] as? Double,
                           let minutes = bucket["window_minutes"] as? Int,
                           let reset = bucket["resets_at"] as? Double else { return nil }
-                    return Quota(minutes: minutes, used: percent, resets: reset)
+                    return Quota(minutes: minutes, used: percent, resets: reset, observedAt: UsageMonitor.parseTimestamp(record["timestamp"] as? String) ?? timestamp)
                 }
                 if !quotas.isEmpty {
-                    state.allowance = quotas.sorted { $0.minutes < $1.minutes }
+                    var windows = Dictionary(uniqueKeysWithValues: state.allowance.map { ($0.minutes, $0) })
+                    for quota in quotas { windows[quota.minutes] = quota }
+                    state.allowance = windows.values.sorted { $0.minutes < $1.minutes }
                     state.allowanceTime = UsageMonitor.parseTimestamp(record["timestamp"] as? String) ?? timestamp
                 }
             }
@@ -160,12 +175,12 @@ struct UsageSnapshot {
     }
 
     var compactRemaining: String {
-        let windows = quotas.compactMap { quota -> String? in
-            guard quota.resets > Date().timeIntervalSince1970,
-                  let percent = quota.remainingPercent else { return nil }
-            return "\(quota.shortWindow) \(Int(percent.rounded()))%"
-        }
-        return windows.isEmpty ? "余量暂无数据" : "剩余 " + windows.joined(separator: " / ")
+        let windows = Dictionary(quotas.map { ($0.minutes, $0) }, uniquingKeysWith: { $1 })
+        let minutes = Set([300, 10080] + quotas.map(\.minutes)).sorted()
+        return "剩余 " + minutes.map { window in
+            guard let quota = windows[window] else { return window == 300 ? "5h—" : "7d—" }
+            return "\(quota.shortWindow)\(quota.remainingText())"
+        }.joined(separator: " ")
     }
 }
 
@@ -178,13 +193,16 @@ final class UsageMonitor {
         return formatter
     }()
 
+    private static let plainTimestampFormatter = ISO8601DateFormatter()
+
     init(directory: URL) {
         self.directory = directory
     }
 
     static func parseTimestamp(_ value: String?) -> Double? {
         guard let value else { return nil }
-        return timestampFormatter.date(from: value)?.timeIntervalSince1970
+        if let date = timestampFormatter.date(from: value) { return date.timeIntervalSince1970 }
+        return plainTimestampFormatter.date(from: value)?.timeIntervalSince1970
     }
 
     func refresh() -> UsageSnapshot {
@@ -209,10 +227,13 @@ final class UsageMonitor {
 
         let ordered = rollouts.values.map(\.state).sorted { $0.activity > $1.activity }
         let session = ordered.first(where: \.isWorking) ?? ordered.first
-        let now = Date().timeIntervalSince1970
-        let quotas = ordered.filter { !$0.allowance.isEmpty }.max { $0.allowanceTime < $1.allowanceTime }?
-            .allowance.filter { $0.resets > now } ?? []
-        return UsageSnapshot(session: session, quotas: quotas)
+        var windows: [Int: Quota] = [:]
+        for quota in ordered.flatMap(\.allowance) {
+            if windows[quota.minutes] == nil || quota.observedAt > windows[quota.minutes]!.observedAt {
+                windows[quota.minutes] = quota
+            }
+        }
+        return UsageSnapshot(session: session, quotas: windows.values.sorted { $0.minutes < $1.minutes })
     }
 
     private func canonicalPath(_ path: String) -> String? {

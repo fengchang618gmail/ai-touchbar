@@ -34,6 +34,34 @@ case "--cowork-status":
     } else {
         print("idle")
     }
+case "--render-preview":
+    guard CommandLine.arguments.count == 3 else { exit(64) }
+    _ = NSApplication.shared
+    let snapshot = UsageMonitor(directory: codexDirectory()).refresh()
+    let cards = Agent.allCases.map { agent -> AgentCard in
+        let card = AgentCard(agent: agent)
+        let today = DailyUsageMonitor(agent: agent).refresh()
+        card.render(phase: .working, caption: "工作中",
+                    detail: agent == .codex ? snapshot.compactRemaining : "余量未知", today: today.compact)
+        return card
+    }
+    let preview = NSImage(size: NSSize(width: 448, height: 35))
+    preview.lockFocus()
+    NSColor.black.setFill()
+    NSRect(x: 0, y: 0, width: 448, height: 35).fill()
+    for (index, card) in cards.enumerated() {
+        card.item.image?.draw(in: NSRect(x: 6 + CGFloat(index) * 224, y: 4, width: 214, height: 27))
+    }
+    preview.unlockFocus()
+    guard let tiff = preview.tiffRepresentation,
+          let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { exit(1) }
+    do { try png.write(to: URL(fileURLWithPath: CommandLine.arguments[2])) }
+    catch { fputs(error.localizedDescription + "\n", stderr); exit(1) }
+case "--daily-usage":
+    for agent in Agent.allCases {
+        let today = DailyUsageMonitor(agent: agent).refresh()
+        print("\(agent.name) \(today.compact) \(today.tokens.map(String.init) ?? "unknown") token")
+    }
 case "--snapshot":
     let snapshot = UsageMonitor(directory: codexDirectory()).refresh()
     print(snapshot.headline)
