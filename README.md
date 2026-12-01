@@ -1,12 +1,18 @@
 # GPT · Claude Touch Bar
 
-**让 MacBook 的 Touch Bar 成为 AI 工作台：看状态、看额度余量，抬手确认审批。**
+**把 AI 状态、剩余额度、今日 token、模型与思考等级放到 Touch Bar，抬手处理审批。**
 
 一个原生 macOS 菜单栏 App。无需 API Key，无需 Python、Homebrew 或 Xcode。支持 Intel 和 Apple Silicon；没有 Touch Bar 的 Mac 同样可以通过菜单栏使用。
 
 [下载最新版安装包](https://github.com/fengchang618gmail/codex-touch-bar/releases/latest) · [English quick start](#english-quick-start) · [反馈问题](https://github.com/fengchang618gmail/codex-touch-bar/issues)
 
-![GPT 用量与 Claude 状态实拍](docs/images/usage.jpg)
+## 1.0.4 界面预览
+
+![v1.0.4 原生卡片预览：状态、今日 M 用量、5h / 7d 剩余、模型与 High 等级](docs/images/status-v1.0.4.png)
+
+左上是工作状态，右上是今日累计用量，左下是余量，右下是最近上报的模型与思考等级。GPT 两档余量使用 **`5h…% / 7d…%`** 分隔；Claude 查不到订阅额度时显示 **「余量未知」**。
+
+**新图由 v1.0.4 生产版卡片绘制和原生审批控件直接渲染导出，不是实体 Touch Bar 截屏。** 首图使用生成时的本机显示字段快照；下方审批和滚动图使用示例数据。截图中的用量、额度及模型会随会话变化，不是固定值。[查看图片来源与生成方法](docs/images/README.md)
 
 ## 三步安装
 
@@ -30,6 +36,8 @@
 | --- | --- | --- |
 | 工作、待命、完成、停止状态 | 本机 Codex 会话日志 | Code Hooks + Desktop Cowork 生命周期 |
 | 额度余量 | 5h / 7d 两个位置始终保留；窗口重置等待上报时显示待刷新 | 读取不到时显示「余量未知」，不推断为无限 |
+| 模型名称 | 当前会话日志上报的模型；支持简化与横向滚动 | 最近可读取的响应模型；菜单与详情注明客户端来源 |
+| 思考等级 | 上报的 High / H 等等级 | 读取本轮覆盖值、响应等级与会话 effort；缺失时明确标注未知 |
 | 今日用量（M） | 本地 00:00 起的 Codex 会话与归档增量 | 本地 00:00 起的 Code / 子会话与 Desktop Code / Cowork 已上报用量 |
 | 用量参考（仅详情） | 本地会话累计已用 token | 最近本地 Claude Code 会话，含输入、输出和缓存 token |
 | 额度重置 | 日志最近上报、尚未过期的重置时间 | 暂不支持订阅额度 |
@@ -38,7 +46,7 @@
 
 详情中的 Claude 会话参考 token 来自本机 `~/.claude/projects/` 日志，按消息 ID 去重，不代表 Cowork 或全账户用量。首次读取超过 8 MB 的单个会话时只统计尾部并标注「片段」；之后增量更新，避免反复扫描整份日志。尚无日志时显示暂无记录，不估算额度。
 
-GPT 卡片和菜单栏的百分比是**剩余**额度，按 `100 − 客户端上报的已用百分比` 计算。例如已用 61% 时显示「剩余 5h 39%」。客户端没有提供账户剩余 token 的绝对数量，因此不估算剩余多少枚 token。5h / 7d 中间使用 ` / `（空格、斜杠、空格）分隔。两个位置始终保留：没有记录时显示 `—`，记录过期时显示「待刷新」，收到新报告后恢复百分比。不会把待刷新推断为 100%，也不会用累计已用 token 代替。
+GPT 卡片和菜单栏的百分比是**剩余**额度，按 `100 − 客户端上报的已用百分比` 计算。例如已用 61% 时，5h 窗口显示 `5h39%`；两档合起来如 `剩余 5h39% / 7d42%`。客户端没有提供账户剩余 token 的绝对数量，因此不估算剩余多少枚 token。5h / 7d 中间使用 ` / `（空格、斜杠、空格）分隔。两个位置始终保留：没有记录时显示 `—`，记录过期时显示「待刷新」，收到新报告后恢复百分比。不会把待刷新推断为 100%，也不会用累计已用 token 代替。
 
 详情中的 token 仅作为已用量参考：它是日志中的本地会话累计用量，包含重复上下文和缓存等客户端计数，不代表账单金额或本次回答字数。最新活跃会话优先，最多检查近期 8 条索引记录和今天 / 昨天的最近 4 个日志；不是全账户或所有历史聊天的汇总。
 
@@ -51,6 +59,10 @@ Claude 卡兼容终端 Code、VS Code 和 Claude Desktop 本地 Code / Agent；*
 两端均显示明确上报的思考等级。Claude 优先读取本轮覆盖值和响应等级，再读取会话 `effort`；例如日志为 `high` 时显示 `High`，窄时简写为 `H`。缺失时明确显示思考未知（窄时 `?`），不根据模型名称或思考 token 预算猜成 High。详情保留等级来源。
 
 名称能放下时静止显示；放不下时先简化常见前缀、日期后缀和推理档位，例如 `gpt-6.1-sol · high` 可以简化为 `GPT6.1Sol H`，保留版本、系列和档位。仍超长时只在模型区域内缓慢往返滚动，开头和结尾各停留 1.5 秒。完整标识可在用量 / 状态详情中查看，也保留在辅助功能标签中。
+
+![模型区域横向往返滚动演示，使用示例模型与示例用量](docs/images/model-scroll-v1.0.4.gif)
+
+*长名称演示：只有右下角模型名滚动，状态、余量和今日用量保持不动。图中为示例模型及示例数据。*
 
 仅超长名称启动低频动画；能放下、审批按钮展开、休眠、切出当前用户或系统开启「减少动态效果」时停止 / 暂停滚动。开启减少动态效果时显示静态截断文本，详情仍能查看全名。
 
@@ -69,15 +81,34 @@ Claude 卡兼容终端 Code、VS Code 和 Claude Desktop 本地 Code / Agent；*
 
 当客户端发出审批，卡片显示「等你审批」。点按卡片可展开操作摘要以及「同意」「拒绝」；点按角色收起。菜单栏的「查看待审批操作」能查看完整请求参数。没有 Touch Bar 时，收到真实审批会弹出窗口。
 
-| 等待审批 | 展开操作 |
-| --- | --- |
-| ![等待 GPT 审批](docs/images/approval-waiting.jpg) | ![同意或拒绝操作](docs/images/approval-actions.jpg) |
+**等待处理：** 两张卡分别提示审批，保留今日用量与模型信息。
+
+![v1.0.4 等待审批的原生卡片演示](docs/images/approval-waiting-v1.0.4.png)
+
+**展开操作：** 点卡片后显示操作摘要和「同意 / 拒绝」，点角色可收起。
+
+![v1.0.4 展开的原生审批控件：操作摘要、同意、拒绝](docs/images/approval-actions-v1.0.4.png)
+
+*以上为同一套生产版原生控件导出的审批演示，图中命令与数值均为示例，不会实际执行。*
 
 **只有你明确点按「同意」才允许操作。** 约 43 秒未操作、主动返回客户端、App 不运行或连接不可用时，交回客户端自身的审批流程，不自动放行。这里不会修改客户端的权限模式，也不会把演示审批作为真实操作执行。
 
-审批覆盖以客户端是否发出 Hooks 为准；不能接管所有 Codex app-server、ChatGPT 或 Claude Desktop 操作。**Cowork 当前仅支持状态检测，其独立审批流程尚未接入。** 无权限提示的操作也不会凭空生成审批。
+审批覆盖以客户端是否发出 Hooks 为准；不能接管所有 Codex app-server、ChatGPT 或 Claude Desktop 操作。**Cowork 支持状态检测和日志已上报用量，其独立审批流程尚未接入。** 无权限提示的操作也不会凭空生成审批。
 
-上面的照片由作者提供，拍摄于显示已用量的早期版本；1.0.1 起改为显示剩余额度，1.0.2 起增加双端今日 M 用量。公开版沿用双卡布局，随包角色使用项目原创绘制的蓝色机器人和橙色小螃蟹。照片中的客户端界面、品牌和标识属于各自权利人，本项目与 OpenAI、Anthropic、Apple 无隶属关系。
+<details>
+<summary>早期实拍参考（旧版外观与已用量口径）</summary>
+
+下面三张照片由作者提供，拍摄于早期版本。它们展示实体 Touch Bar 的使用位置与审批方式；当前版已增加今日 M 用量、模型 / 思考等级和剩余额度分隔，请以上方 v1.0.4 原生界面预览为准。
+
+![早期实拍：实体 Touch Bar 上的双卡](docs/images/usage.jpg)
+
+![早期实拍：等待审批](docs/images/approval-waiting.jpg)
+
+![早期实拍：展开审批按钮](docs/images/approval-actions.jpg)
+
+</details>
+
+随包角色是项目原创的蓝色机器人和橙色小螃蟹。早期实拍中出现的客户端界面、品牌和标识属于各自权利人；本项目与 OpenAI、Anthropic、Apple 无隶属关系。
 
 ## 开机自启动、修复与卸载
 
@@ -91,7 +122,7 @@ Claude 卡兼容终端 Code、VS Code 和 Claude Desktop 本地 Code / Agent；*
 
 ## 隐私与工作原理
 
-本应用**不读取 API Key、不调用模型接口、不上传会话、不收集遥测、不监听网络端口**。无需填入任何模型密钥，也不增加模型调用。
+本应用**无需提供 API Key，不调用模型或账户接口，不上传会话、配置或审批数据，不收集遥测，不监听网络端口**，也不增加模型调用。安装 Hooks 时会读取并保留原配置的其他字段，变更前的备份只保存在本机；备份可能含个人配置或敏感字段，请妥善保管。
 
 读取本机 Codex 状态索引与会话日志、Claude Code token 日志，以及 Claude Desktop Cowork 生命周期记录。工具摘要和完整参数通过仅本用户可访问的 Unix socket 传递并在本机显示。退出或超时不会默认批准。配置脚本和应用都不会替你信任 Codex Hooks。
 
@@ -103,7 +134,7 @@ Touch Bar 的跨应用常驻展示使用 macOS 私有接口，系统更新后可
 
 ## 从源码构建
 
-仅开发者需要 Xcode Command Line Tools：
+从源码构建需要 Xcode Command Line Tools；生成 DMG / ZIP 还会使用 Python 3 标准库。安装已发布的 App 不需要这些开发工具。
 
 ```bash
 git clone https://github.com/fengchang618gmail/codex-touch-bar.git
@@ -127,6 +158,6 @@ A native macOS companion for Codex and Claude: activity, remaining quota and exp
 2. Drag **Codex Touch Bar** into **Applications**, then open it there.
 3. Hooks and launch at login are configured automatically. Review and trust the Codex hook in ChatGPT Settings → Hooks; restart or create a Claude Code session.
 
-Requires macOS 13+. Intel and Apple Silicon binaries are included. This release is ad-hoc signed, **not Apple-notarized**; if macOS blocks it, use **System Settings → Privacy & Security → Open Anyway**. Core UI is currently in Chinese. No API keys, telemetry, network listener, Python or Homebrew required. Quota is shown as remaining percentages, not an estimated remaining token count. Used token totals are available only in details. Each card also shows today's local logged usage in M (one million tokens), starting at local midnight. Claude quota is shown as unknown, never inferred to be unlimited. Cowork usage is included when its audit result is reported; Cowork approvals remain unsupported. Only explicit approval permits an operation; timeout hands control back to the original client.
+Requires macOS 13+. Intel and Apple Silicon binaries are included. This release is ad-hoc signed, **not Apple-notarized**; if macOS blocks it, use **System Settings → Privacy & Security → Open Anyway**. Core UI is currently in Chinese. Both cards show the last reported model and explicit reasoning effort (High/H, or unknown when unreported); long names are simplified first, then scroll within their own region. Claude model provenance is shown separately from aggregate daily usage. The updated README images are native-control renderings, with demonstrations labelled as sample data. No API keys, telemetry, network listener, Python or Homebrew required. Quota is shown as remaining percentages, not an estimated remaining token count. Used token totals are available only in details. Each card also shows today's local logged usage in M (one million tokens), starting at local midnight. Claude quota is shown as unknown, never inferred to be unlimited. Cowork usage is included when its audit result is reported; Cowork approvals remain unsupported. Only explicit approval permits an operation; timeout hands control back to the original client.
 
 Code and original artwork: [MIT](LICENSE). Documentation photographs are excluded from the reuse license.
