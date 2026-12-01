@@ -1,0 +1,103 @@
+# GPT · Claude Touch Bar
+
+**让 MacBook 的 Touch Bar 成为 AI 工作台：看状态、看 token，抬手确认审批。**
+
+一个原生 macOS 菜单栏 App。无需 API Key，无需 Python、Homebrew 或 Xcode。支持 Intel 和 Apple Silicon；没有 Touch Bar 的 Mac 同样可以通过菜单栏使用。
+
+[下载最新版安装包](https://github.com/fengchang618gmail/codex-touch-bar/releases/latest) · [English quick start](#english-quick-start) · [反馈问题](https://github.com/fengchang618gmail/codex-touch-bar/issues)
+
+![GPT 用量与 Claude 状态实拍](docs/images/usage.jpg)
+
+## 三步安装
+
+1. 在 [Releases](https://github.com/fengchang618gmail/codex-touch-bar/releases/latest) 下载 `Codex-Touch-Bar-1.0.0-universal.dmg` 并打开。
+2. 把 **Codex Touch Bar** 拖入 **Applications（应用程序）**。
+3. 从 Applications 双击打开。App 会自动配置本用户的审批 Hooks，并默认开启登录自启动。
+
+当前公开版本采用 ad-hoc 签名，**尚未经过 Apple 开发者签名和公证**。第一次打开若被系统拦截，请先尝试打开 App，再到 **系统设置 → 隐私与安全性 → 仍要打开** 确认。无需关闭 Gatekeeper 或执行终端命令。[Apple 官方说明](https://support.apple.com/102445)
+
+首次配置后，还需要完成客户端自身的信任步骤：
+
+- **Codex / ChatGPT**：在 ChatGPT **设置 → Hooks** 审查并信任「等待 Touch Bar 审批」；终端 Codex 可使用 `/hooks`。
+- **Claude Code / Desktop 本地 Code**：重启或新建会话，使用户 Hooks 生效。
+- 如系统要求允许登录项目，在 **系统设置 → 通用 → 登录项** 中允许。之后每次登录自动启动；菜单栏可随时关闭。
+
+最低系统为 **macOS 13 Ventura**。Touch Bar 显示需要带实体 Touch Bar 的 MacBook Pro；MacBook Air、没有 Touch Bar 的 MacBook Pro 和桌面 Mac 使用菜单栏及审批窗口。安装包包含两种 CPU 架构，不要求 Rosetta。未经实机验证的旧系统和 Intel 设备仍可能存在兼容问题，欢迎反馈。
+
+## 能做什么
+
+| 功能 | GPT / Codex | Claude |
+| --- | --- | --- |
+| 工作、待命、完成、停止状态 | 本机 Codex 会话日志 | Code Hooks + Desktop Cowork 生命周期 |
+| token 用量 | 当前选中的本地会话累计 token | 最近本地 Claude Code 会话，含输入、输出和缓存 token |
+| 账户额度 | 日志最近上报、尚未过期的使用率及重置时间 | 暂不支持订阅额度 |
+| 同意 / 拒绝审批 | 客户端发出的 `PermissionRequest` Hooks | Claude Code / Desktop 本地 Code 的 `PermissionRequest` Hooks |
+| 没有 Touch Bar | 菜单栏查看与审批窗口 | 菜单栏查看与审批窗口 |
+
+Claude token 来自本机 `~/.claude/projects/` 日志，按消息 ID 去重，不代表 Cowork 或全账户用量。超过 8 MB 的单个会话只统计尾部并标注「片段」。尚无日志时显示暂无记录，不估算额度。
+
+GPT 的百分比是**已用**额度。token 为日志中的会话累计用量，包含重复上下文和缓存等客户端计数，不代表账单金额或本次回答字数。最新活跃会话优先，最多检查近期 8 条索引记录和今天 / 昨天的最近 4 个日志；不是全账户或所有历史聊天的汇总。
+
+## 在 Touch Bar 上审批
+
+当客户端发出审批，卡片显示「等你审批」。点按卡片可展开操作摘要以及「同意」「拒绝」；点按角色收起。菜单栏的「查看待审批操作」能查看完整请求参数。没有 Touch Bar 时，收到真实审批会弹出窗口。
+
+| 等待审批 | 展开操作 |
+| --- | --- |
+| ![等待 GPT 审批](docs/images/approval-waiting.jpg) | ![同意或拒绝操作](docs/images/approval-actions.jpg) |
+
+**只有你明确点按「同意」才允许操作。** 约 43 秒未操作、主动返回客户端、App 不运行或连接不可用时，交回客户端自身的审批流程，不自动放行。这里不会修改客户端的权限模式，也不会把演示审批作为真实操作执行。
+
+审批覆盖以客户端是否发出 Hooks 为准；不能接管所有 Codex app-server、ChatGPT 或 Claude Desktop 操作。**Cowork 当前仅支持状态检测，其独立审批流程尚未接入。** 无权限提示的操作也不会凭空生成审批。
+
+上面的照片由作者提供，拍摄于早期版本；公开版沿用双卡布局，随包角色使用项目原创绘制的蓝色机器人和橙色小螃蟹。照片中的客户端界面、品牌和标识属于各自权利人，本项目与 OpenAI、Anthropic、Apple 无隶属关系。
+
+## 开机自启动、修复与卸载
+
+- 首次打开默认通过 macOS 原生 `SMAppService` 注册**当前用户登录时自启动**，无需管理员权限。
+- 菜单栏 **「登录时自动启动」** 可以开关；如果状态为「需在系统设置中允许」，点它可进入登录项设置。
+- 审批未连接时，选 **「重新配置审批连接」**，再检查客户端的 Hooks 信任状态。
+- 卸载时，先选 **「移除配置并退出…」**，再将 App 移到废纸篓。仅移除本应用的 Hook handlers，保留其他 Hooks、设置和会话。
+- 配置变更前自动备份原文件到 `~/Library/Application Support/Codex Touch Bar/Backups/`；备份可能含个人设置，请自行妥善保管。应用不会自动上传备份或日志。
+
+原开发版使用过 `~/Library/LaunchAgents/local.codex.touchbar.plist`。从该版本升级时先退出旧版，在源码目录运行 `python3 configure_autostart.py`，迁移到原生登录项，避免两个自启动入口并存；新用户不需要此步骤。
+
+## 隐私与工作原理
+
+本应用**不读取 API Key、不调用模型接口、不上传会话、不收集遥测、不监听网络端口**。无需填入任何模型密钥，也不增加模型调用。
+
+读取本机 Codex 状态索引与会话日志、Claude Code token 日志，以及 Claude Desktop Cowork 生命周期记录。工具摘要和完整参数通过仅本用户可访问的 Unix socket 传递并在本机显示。退出或超时不会默认批准。配置脚本和应用都不会替你信任 Codex Hooks。
+
+Touch Bar 的跨应用常驻展示使用 macOS 私有接口，系统更新后可能失效；菜单栏仍可查看和操作。Cowork 检测依赖客户端本机记录格式，也可能随版本变化。某些 macOS 版本或受管理设备可能需要额外权限；本项目不会自动修改系统安全设置。
+
+自定义 `CODEX_HOME` 或 `CLAUDE_CONFIG_DIR` 时，需要从同一环境启动 App；Finder 和登录项默认使用 `~/.codex`、`~/.claude`。请把 App 放在稳定路径，移动后用「重新配置审批连接」更新 Hook 路径。
+
+## 从源码构建
+
+仅开发者需要 Xcode Command Line Tools：
+
+```bash
+git clone https://github.com/fengchang618gmail/codex-touch-bar.git
+cd codex-touch-bar
+./scripts/test.sh
+./build.sh
+# 输出 build/Codex Touch Bar.app，将它拖入 Applications 后打开
+./scripts/package.sh
+# 输出 dist/ 中的 Universal DMG、ZIP 及 SHA256SUMS.txt
+```
+
+`ARCHS=arm64 ./build.sh` 可仅编译本机架构。默认同时编译 `arm64` 和 `x86_64`，最低部署目标为 macOS 13。角色源文件在 `scripts/sprites.swift`，应用图标源文件在 `scripts/icon.swift`，可使用系统 Swift 重建。
+
+有 Developer ID 证书时可通过 `CODE_SIGN_IDENTITY` 签名，配合已保存的 `NOTARY_PROFILE` 公证；未设置时只做 ad-hoc 签名，不会声称已经公证。GitHub Actions 的 CI 执行原生测试和 Universal 构建；手动 Release 工作流产出未经 Apple 公证的安装包。
+
+## English quick start
+
+A native macOS companion for Codex and Claude: activity, local token usage and explicit approval controls on the Touch Bar, with a menu bar fallback on other Macs.
+
+1. Download the Universal DMG from [Releases](https://github.com/fengchang618gmail/codex-touch-bar/releases/latest).
+2. Drag **Codex Touch Bar** into **Applications**, then open it there.
+3. Hooks and launch at login are configured automatically. Review and trust the Codex hook in ChatGPT Settings → Hooks; restart or create a Claude Code session.
+
+Requires macOS 13+. Intel and Apple Silicon binaries are included. This release is ad-hoc signed, **not Apple-notarized**; if macOS blocks it, use **System Settings → Privacy & Security → Open Anyway**. Core UI is currently in Chinese. No API keys, telemetry, network listener, Python or Homebrew required. Claude subscription quota and Cowork approvals/token usage are not supported. Only explicit approval permits an operation; timeout hands control back to the original client.
+
+Code and original artwork: [MIT](LICENSE). Documentation photographs are excluded from the reuse license.

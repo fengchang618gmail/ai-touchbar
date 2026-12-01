@@ -1,0 +1,19 @@
+name: Build downloadable release
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/test.sh
+      - run: ./scripts/package.sh
+      - name: Publish release assets (ad-hoc signed, not notarized)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Info.plist)
+          gh release view "v$version" || gh release create "v$version" --target "$GITHUB_SHA" --title "v$version" --generate-notes
+          gh release upload "v$version" dist/* --clobber
