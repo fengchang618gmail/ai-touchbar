@@ -220,4 +220,54 @@ try fm.createDirectory(at:safeRoot,withIntermediateDirectories:true)
 try fm.createSymbolicLink(at:safeRoot.appendingPathComponent("outside.jsonl"),withDestinationURL:largeFile)
 let safeMonitor = DailyUsageMonitor(agent:.codex,roots:[safeRoot],calendar:shanghai,clock:{ Date(timeIntervalSince1970:dayStart+7200) })
 expect(safeMonitor.refresh().tokens == 0, "daily scan rejects symlinks outside source roots")
+
+
+// Model identity, safe name compaction, reverse log reads and deterministic marquee timing.
+let gptIdentity = ModelIdentity(id: "gpt-6.1-sol", effort: "high")!
+expect(gptIdentity.variants.contains("GPT6.1Sol H"), "model compaction preserves version, variant and reasoning effort")
+expect(gptIdentity.fitted(to: 12, measure: { Double($0.count) }).count <= 12, "model title is simplified before requiring a marquee")
+expect(ModelIdentity(id: "claude-3-5-sonnet-20241022")!.variants.contains("Sonnet3.5"), "legacy Claude naming keeps family and decimal version")
+expect(ModelIdentity(id: "claude-sonnet-4-5-20250929")!.variants.contains("Sonnet4.5"), "new Claude naming removes only the trailing date")
+expect(ModelIdentity(id: "gpt-4.1-mini")!.variants.contains("GPT4.1mini"), "model compaction retains mini tier")
+expect(ModelIdentity(id: "<synthetic>") == nil && ModelIdentity(id: " ") == nil, "synthetic or missing identifiers are not presented as real models")
+let customModel = ModelIdentity(id: "organization/custom-super-long-model")!
+expect(customModel.fitted(to: 3, measure: { Double($0.count) }) == customModel.id, "unknown model names retain identity for scrolling instead of arbitrary abbreviation")
+expect(ModelMarquee.offset(elapsed: 1, textWidth: 160, viewportWidth: 64) == 0, "marquee initially holds the start for reading")
+expect(ModelMarquee.offset(elapsed: 3.5, textWidth: 160, viewportWidth: 64) == 24, "marquee uses elapsed time at a bounded text speed")
+expect(ModelMarquee.offset(elapsed: 10, textWidth: 160, viewportWidth: 64) == 96, "marquee holds the far end before reversing")
+expect(ModelMarquee.offset(elapsed: 12, textWidth: 160, viewportWidth: 64) == 84, "marquee reverses rather than jumping back")
+expect(ModelMarquee.offset(elapsed: 100, textWidth: 40, viewportWidth: 64) == 0, "fitting names never scroll")
+expect(ModelMarquee.offset(elapsed: .nan, textWidth: 160, viewportWidth: 64) == 0, "invalid animation time cannot produce invalid drawing coordinates")
+let modelRoot = root.appendingPathComponent("model-logs")
+try fm.createDirectory(at: modelRoot, withIntermediateDirectories: true)
+let modelFile = modelRoot.appendingPathComponent("session.jsonl")
+func modelContext(_ model: String) throws -> Data {
+    try jsonLine(["type":"turn_context", "timestamp":"2026-12-01T00:00:00Z", "payload":["model":model,"effort":"high"]])
+}
+try (modelContext("gpt-old") + modelContext("gpt-6.1-sol") + Data("{unfinished".utf8)).write(to:modelFile)
+expect(ModelLogReader.latest(in:modelFile,agent:.codex)?.identity == gptIdentity, "latest valid turn context wins over older model and partial trailing record")
+try (modelContext("gpt-6.1-sol") + noise).write(to:modelFile)
+expect(ModelLogReader.latest(in:modelFile,agent:.codex)?.identity == gptIdentity, "reverse model scan finds context outside the four-megabyte rollout tail")
+let responseModel: [String:Any] = ["type":"assistant","timestamp":"2026-12-01T00:00:01Z", "message":["id":"model-message","model":"gpt-6.1-sol","usage":["input_tokens":1]]]
+let billingModel: [String:Any] = ["type":"result","timestamp":"2026-12-01T00:00:02Z","modelUsage":["claude-sonnet-5":["inputTokens":1]]]
+try (jsonLine(responseModel) + jsonLine(billingModel)).write(to:modelFile)
+expect(ModelLogReader.latest(in:modelFile,agent:.claude)?.identity.id == "gpt-6.1-sol", "explicit Claude response model is not replaced by nominal billing model")
+try jsonLine(billingModel).write(to:modelFile)
+expect(ModelLogReader.latest(in:modelFile,agent:.claude)?.identity.id == "claude-sonnet-5", "single SDK model can be a fallback when no explicit response model exists")
+try jsonLine(["type":"result","modelUsage":["model-a":[:],"model-b":[:]]]).write(to:modelFile)
+expect(ModelLogReader.latest(in:modelFile,agent:.claude) == nil, "multi-model SDK summary does not guess a current model")
+// Place a small model record across a reverse-reader chunk boundary.
+let boundary = try modelContext("gpt-6.1-sol")
+let padding = Data(repeating:32,count:1_048_576 - boundary.count / 2)
+try (Data([10]) + boundary + padding).write(to:modelFile)
+expect(ModelLogReader.latest(in:modelFile,agent:.codex)?.identity == gptIdentity, "model records spanning a reverse-read chunk boundary remain readable")
+// Exercise the real usage monitor's incremental model switch and tail fallback.
+try (modelContext("gpt-6.1-sol") + record(["type":"task_started"]) + noise).write(to:quotaFile)
+let modelMonitor = UsageMonitor(directory:quotaRoot)
+expect(modelMonitor.refresh().session?.model?.id == "gpt-6.1-sol", "usage snapshot retains model even when its context is outside the tail")
+let modelHandle = try FileHandle(forWritingTo:quotaFile);try modelHandle.seekToEnd()
+try modelHandle.write(contentsOf:modelContext("gpt-6.2-sol"));try modelHandle.close()
+expect(modelMonitor.refresh().session?.model?.id == "gpt-6.2-sol", "a new turn changes the displayed model without restarting")
+expect(ModelIdentity(id:"gpt-6.1-sol",effort:"  ")?.effort == nil, "empty reasoning effort does not add a meaningless suffix")
+expect(ModelIdentity(id:"gpt-6.1-sol",effort:String(repeating:"x",count:1000))?.effort == nil, "oversized effort metadata does not expand the marquee label")
 print("\(checks) total checks passed")

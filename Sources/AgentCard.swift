@@ -29,6 +29,7 @@ final class AgentCard {
         let caption: String
         let detail: String
         let today: String?
+        let model: ModelIdentity?
     }
 
     private let agent: Agent
@@ -36,6 +37,17 @@ final class AgentCard {
     private let sprites: [String: NSImage]
     private var previous: Display?
     private var previousSummary: String?
+    private var modelEpoch: TimeInterval?
+    private var lastModel: ModelIdentity?
+    private var modelViewport: CGFloat = 0
+    private var lastOffset: CGFloat = -1
+    private var lastMotion = false
+    private var decisionVisible = false
+    private(set) var modelLabel = "模型未知"
+    private(set) var modelOverflows = false
+    var needsMarquee: Bool {
+        modelOverflows && !decisionVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
     let item: NSButtonTouchBarItem
     private(set) lazy var decisionControl = NSSegmentedControl(
         labels: ["", "同意", "拒绝"], trackingMode: .selectOne, target: self, action: #selector(choose(_:))
@@ -77,6 +89,8 @@ final class AgentCard {
     }
 
     func showDecision(for request: ApprovalRequest?) {
+        if decisionVisible != (request != nil) { modelEpoch = ProcessInfo.processInfo.systemUptime }
+        decisionVisible = request != nil
         let identifiers = [request == nil ? item.identifier : decisionItem.identifier]
         if group.groupTouchBar.defaultItemIdentifiers != identifiers {
             group.groupTouchBar.defaultItemIdentifiers = identifiers
@@ -117,28 +131,56 @@ final class AgentCard {
         }
     }
 
-    func render(phase: CardPhase, caption: String, detail: String, today: String? = nil) {
-        let display = Display(phase: phase, caption: caption, detail: detail, today: today)
+    func render(phase: CardPhase, caption: String, detail: String, today: String? = nil,
+                model: ModelIdentity? = nil, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        let display = Display(phase: phase, caption: caption, detail: detail, today: today, model: model)
         guard display != previous else { return }
+        if modelEpoch == nil || lastModel != model { modelEpoch = now; lastModel = model }
         previous = display
         item.bezelColor = phase == .approval
             ? NSColor(srgbRed: 0.23, green: 0.15, blue: 0.07, alpha: 1)
             : tint.blended(withFraction: 0.87, of: .black)
         item.customizationLabel = "\(agent.name) · \(caption)。\(detail)" + (today.map { "。" + $0 } ?? "")
+            + "。模型 " + (model?.fullName ?? "未知")
+        draw(display, at: now, force: true)
+    }
+
+    func resetMarquee() { modelEpoch = ProcessInfo.processInfo.systemUptime }
+
+    func animate(at now: TimeInterval, allowMotion: Bool? = nil) {
+        guard let previous else { return }
+        draw(previous, at: now, force: false, allowMotion: allowMotion)
+    }
+
+    private func draw(_ display: Display, at now: TimeInterval, force: Bool, allowMotion: Bool? = nil) {
+        let phase = display.phase
         let sprite = sprites[phase.rawValue] ?? sprites["idle"]
         let name = attributed(agent.name, color: tint, size: 11, weight: .bold)
-        let heading = attributed(caption, color: phase.color, size: 9, weight: .semibold)
-        let todayText = today.map { attributed($0, color: NSColor(white: 0.92, alpha: 1), size: 8.5, weight: .semibold) }
+        let heading = attributed(display.caption, color: phase.color, size: 9, weight: .semibold)
+        let todayText = display.today.map { attributed($0, color: NSColor(white: 0.92, alpha: 1), size: 8.5, weight: .semibold) }
         let detailColor = phase == .approval ? tint : NSColor(white: 0.81, alpha: 1)
-        let text = attributed(detail, color: detailColor, size: 10, weight: .medium)
-
-        let image = NSImage(size: NSSize(width: 214, height: 27), flipped: false) { rect in
+        let text = attributed(display.detail, color: detailColor, size: 9, weight: .medium)
+        let width: CGFloat = 214
+        let columnWidth = min(76, max(48, width - 37 - min(117, ceil(text.size().width)) - 6))
+        if abs(columnWidth - modelViewport) > 4 { modelEpoch = now }
+        modelViewport = columnWidth
+        let measure: (String) -> Double = { Double(self.attributed($0, color: .white, size: 8.5, weight: .medium).size().width) }
+        modelLabel = display.model?.fitted(to: Double(columnWidth), measure: measure) ?? "模型未知"
+        let modelText = attributed(modelLabel, color: NSColor(white: 0.77, alpha: 1), size: 8.5, weight: .medium)
+        modelOverflows = ceil(modelText.size().width) > columnWidth
+        let motion = (allowMotion ?? !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) && !decisionVisible
+        let offset = motion ? CGFloat(ModelMarquee.offset(elapsed: now - (modelEpoch ?? now),
+            textWidth: Double(ceil(modelText.size().width)), viewportWidth: Double(columnWidth))) : 0
+        guard force || abs(offset - lastOffset) > 0.1 || lastMotion != motion else { return }
+        lastOffset = offset
+        lastMotion = motion
+        let overflows = modelOverflows
+        let image = NSImage(size: NSSize(width: width, height: 27), flipped: false) { rect in
             if let sprite, sprite.size.width > 0, sprite.size.height > 0 {
                 let scale = min(28 / sprite.size.width, 24 / sprite.size.height)
                 let size = NSSize(width: sprite.size.width * scale, height: sprite.size.height * scale)
-                let icon = NSRect(x: 16 - size.width / 2, y: (rect.height - size.height) / 2,
-                                  width: size.width, height: size.height)
-                sprite.draw(in: icon, from: .zero, operation: .sourceOver, fraction: 1)
+                sprite.draw(in: NSRect(x: 16 - size.width / 2, y: (rect.height - size.height) / 2,
+                                      width: size.width, height: size.height))
             }
             name.draw(at: NSPoint(x: 37, y: 13))
             let dotX = 37 + ceil(name.size().width) + 7
@@ -148,8 +190,18 @@ final class AgentCard {
             heading.draw(with: NSRect(x: dotX + 8, y: 13, width: max(0, todayX - dotX - 12), height: 14),
                          options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin])
             todayText?.draw(at: NSPoint(x: todayX, y: 14))
-            text.draw(with: NSRect(x: 37, y: 0, width: rect.width - 37, height: 13),
+            let modelRect = NSRect(x: rect.width - columnWidth, y: 0, width: columnWidth, height: 12)
+            text.draw(with: NSRect(x: 37, y: 0, width: modelRect.minX - 43, height: 13),
                       options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin])
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(rect: modelRect).addClip()
+            if overflows {
+                if motion { modelText.draw(at: NSPoint(x: modelRect.minX - offset, y: 0)) }
+                else { modelText.draw(with: modelRect, options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin]) }
+            } else {
+                modelText.draw(at: NSPoint(x: modelRect.maxX - ceil(modelText.size().width), y: 0))
+            }
+            NSGraphicsContext.restoreGraphicsState()
             return true
         }
         image.isTemplate = false

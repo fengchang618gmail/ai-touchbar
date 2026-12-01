@@ -54,6 +54,7 @@ struct SessionState {
     var phase = Phase.unknown
     var activity = 0.0
     var total: Int?
+    var model: ModelIdentity?
     var allowance: [Quota] = []
     var allowanceTime = 0.0
 
@@ -71,6 +72,7 @@ private final class Rollout {
     var remaining = Data()
     var skippingPartialLine = false
     var state = SessionState()
+    private var searchedModel = false
 
     func update(_ url: URL, size: UInt64, fileID: UInt64?, timestamp: Double) {
         guard inode != fileID || observedSize != size || offset < size else { return }
@@ -83,6 +85,7 @@ private final class Rollout {
             remaining = Data()
             skippingPartialLine = offset > 0
             state = SessionState()
+            searchedModel = false
         }
 
         do {
@@ -96,13 +99,17 @@ private final class Rollout {
             var start = remaining.startIndex
             while let newline = remaining[start...].firstIndex(of: 10) {
                 let line = remaining[start..<newline]
-                if !skippingPartialLine, line.range(of: eventMarker) != nil {
+                if !skippingPartialLine && (line.range(of: eventMarker) != nil || line.range(of: Data("\"turn_context\"".utf8)) != nil) {
                     consume(line, timestamp: timestamp)
                 }
                 skippingPartialLine = false
                 start = remaining.index(after: newline)
             }
             remaining = Data(remaining[start...])
+            if state.model == nil && !searchedModel {
+                state.model = ModelLogReader.latest(in: url, agent: .codex)?.identity
+                searchedModel = true
+            }
             if remaining.count > 4_194_304 {
                 remaining = Data()
                 skippingPartialLine = true
@@ -111,8 +118,9 @@ private final class Rollout {
     }
 
     private func consume(_ line: Data, timestamp: Double) {
-        guard let record = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
-              record["type"] as? String == "event_msg",
+        guard let record = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] else { return }
+        if let model = ModelLogReader.codex(record) { state.model = model.identity; return }
+        guard record["type"] as? String == "event_msg",
               let payload = record["payload"] as? [String: Any],
               let kind = payload["type"] as? String else { return }
 

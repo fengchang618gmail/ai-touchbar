@@ -11,6 +11,10 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let coworkMonitor = ClaudeDesktopMonitor()
     private let claudeUsageMonitor = ClaudeUsageMonitor()
     private var claudeUsage: ClaudeUsage?
+    private let claudeModelMonitor = ClaudeModelMonitor()
+    private var claudeModel: ModelObservation?
+    private var marqueeTimer: DispatchSourceTimer?
+    private var animationsPaused = false
     private let codexDailyMonitor = DailyUsageMonitor(agent: .codex)
     private let claudeDailyMonitor = DailyUsageMonitor(agent: .claude)
     private var daily: [Agent: DailyUsage] = [:]
@@ -71,12 +75,14 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let snapshot = self.monitor.refresh()
             let cowork = self.coworkMonitor.refresh()
             let claudeUsage = self.claudeUsageMonitor.refresh()
+            let claudeModel = self.claudeModelMonitor.refresh()
             let codexToday = self.codexDailyMonitor.refresh()
             let claudeToday = self.claudeDailyMonitor.refresh()
             DispatchQueue.main.async { [weak self] in
                 self?.snapshot = snapshot
                 self?.coworkStatus = cowork
                 self?.claudeUsage = claudeUsage
+                self?.claudeModel = claudeModel
                 self?.daily = [.codex: codexToday, .claude: claudeToday]
                 self?.updateViews()
             }
@@ -89,6 +95,10 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self, selector: #selector(restoreBar(_:)), name: name, object: nil
             )
         }
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
+                     NSWorkspace.sessionDidResignActiveNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(pauseMarquee(_:)), name: name, object: nil)
+        }
         scheduleBarPresentation()
         DispatchQueue.main.async { [weak self] in self?.firstLaunchSetup() }
         logger.notice("Touch Bar registered=\(self.inControlStrip) approval bridge=\(self.approvalsAvailable)")
@@ -96,6 +106,7 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         timer?.cancel()
+        marqueeTimer?.cancel()
         automaticPresentation?.cancel()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         if inControlStrip {
@@ -253,7 +264,7 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 detail = "余量未知"
             }
             let today = daily[agent]?.compact ?? "今日 …M"
-            card.render(phase: state, caption: text, detail: detail, today: today)
+            card.render(phase: state, caption: text, detail: detail, today: today, model: currentModel(agent))
             card.showDecision(for: selected)
             menuStates[agent]?.title = "\(agent.name) · \(text)    \(today) · \(agent == .codex ? usage : "余量未知")"
             menuReviews[agent]?.isHidden = request == nil
@@ -263,11 +274,44 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let pending = Agent.allCases.filter { currentRequest(for: $0) != nil }.count
         status.button?.title = pending > 0 ? "GPT · Claude  !\(pending)" : "GPT · Claude"
         trayButton.title = pending > 0 ? "AI  !\(pending)" : "AI"
+        refreshMarquee()
         if let agent = panelAgent, let request = currentRequest(for: agent), panelRequestID == request.id {
             panelMeta?.stringValue = "\(request.isDemo ? "演示 · " : "")\(request.tool) · \(request.remaining) 秒"
         } else if let agent = panelAgent, panel?.isVisible == true, panelRequestID == nil {
             fillUsagePanel(agent)
         }
+    }
+
+    private func currentModel(_ agent: Agent) -> ModelIdentity? {
+        agent == .codex ? snapshot.session?.model : claudeModel?.identity
+    }
+
+    private func refreshMarquee() {
+        let needed = inControlStrip && !animationsPaused && (gptCard.needsMarquee || claudeCard.needsMarquee)
+        if !needed {
+            marqueeTimer?.cancel()
+            marqueeTimer = nil
+            for card in [gptCard, claudeCard] { card.animate(at: ProcessInfo.processInfo.systemUptime, allowMotion: false) }
+            return
+        }
+        guard marqueeTimer == nil else { return }
+        let ticker = DispatchSource.makeTimerSource(queue: .main)
+        ticker.schedule(deadline: .now(), repeating: .milliseconds(100), leeway: .milliseconds(25))
+        ticker.setEventHandler { [weak self] in
+            guard let self else { return }
+            if self.animationsPaused || !(self.gptCard.needsMarquee || self.claudeCard.needsMarquee) {
+                self.refreshMarquee()
+                return
+            }
+            for card in [self.gptCard, self.claudeCard] { card.animate(at: ProcessInfo.processInfo.systemUptime) }
+        }
+        marqueeTimer = ticker
+        ticker.activate()
+    }
+
+    @objc private func pauseMarquee(_ notification: Notification) {
+        animationsPaused = true
+        refreshMarquee()
     }
 
     private func bridgeStatus() -> String {
@@ -277,6 +321,11 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
                               "demo": currentRequest(for: agent)?.isDemo == true,
                               "inline": inlineRequests[agent] != nil,
                               "workingPreview": isPreviewingWork(agent),
+                              "model": currentModel(agent)?.id ?? "",
+                              "modelEffort": currentModel(agent)?.effort ?? "",
+                              "modelLabel": agent == .codex ? gptCard.modelLabel : claudeCard.modelLabel,
+                              "modelOverflow": agent == .codex ? gptCard.modelOverflows : claudeCard.modelOverflows,
+                              "modelAnimated": agent == .codex ? (gptCard.needsMarquee && inControlStrip && !animationsPaused) : (claudeCard.needsMarquee && inControlStrip && !animationsPaused),
                               "remaining": agent == .codex ? snapshot.compactRemaining : "余量未知",
                               "today": daily[agent]?.compact ?? "今日 …M",
                               "todayTokens": daily[agent]?.tokens.map { $0 as Any } ?? NSNull(),
@@ -311,6 +360,9 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc private func restoreBar(_ notification: Notification) {
+        animationsPaused = false
+        for card in [gptCard, claudeCard] { card.resetMarquee() }
+        refreshMarquee()
         scheduleBarPresentation()
     }
 
@@ -395,6 +447,8 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
                      "包含输入、输出、缓存创建与缓存读取；按消息 ID 去重。",
                      "Claude 订阅额度未知；Cowork 的今日用量以 audit 结果上报为准。"]
         }
+        let model = currentModel(agent)
+        lines.insert("最近上报模型：\(model?.fullName ?? "未知")\n来源：\(agent == .codex ? "Codex turn_context" : (claudeModel?.source ?? "暂无记录"))\n客户端未产生新记录时，这里保留最近一次上报，不代表尚未使用的新选择。", at: 0)
         if let today = daily[agent] {
             let since = today.since.formatted(date: .abbreviated, time: .shortened)
             let tokens = today.isLoading ? "统计中" : (today.tokens.map { $0.formatted(.number) } ?? "未知")
