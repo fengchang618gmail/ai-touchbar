@@ -2,7 +2,7 @@
 set -euo pipefail
 project_dir="$(cd "$(dirname "$0")" && pwd)"
 output_dir="${1:-$project_dir/build}"
-app="$output_dir/Codex Touch Bar.app"
+app="$output_dir/ai-touchbar.app"
 build_dir="$(mktemp -d)"
 trap 'rm -rf "$build_dir"' EXIT
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"

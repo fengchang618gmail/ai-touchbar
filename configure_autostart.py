@@ -8,7 +8,8 @@ import subprocess
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--remove', action='store_true')
 args = parser.parse_args()
-apps = [Path('/Applications/Codex Touch Bar.app'), Path.home() / 'Applications/Codex Touch Bar.app']
+apps = [app for app_name in ['ai-touchbar.app', 'Codex Touch Bar.app']
+        for app in [Path('/Applications') / app_name, Path.home() / 'Applications' / app_name]]
 binary = next((a / 'Contents/MacOS/CodexTouchBar' for a in apps if (a / 'Contents/MacOS/CodexTouchBar').exists()), None)
 if not binary:
     parser.error('Install the app into Applications first')

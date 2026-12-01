@@ -13,6 +13,6 @@ jobs:
       - run: ./scripts/test.sh
       - run: ./build.sh
       - run: |
-          codesign --verify --strict --deep 'build/Codex Touch Bar.app'
-          xcrun lipo 'build/Codex Touch Bar.app/Contents/MacOS/CodexTouchBar' -verify_arch arm64
-          xcrun lipo 'build/Codex Touch Bar.app/Contents/MacOS/CodexTouchBar' -verify_arch x86_64
+          codesign --verify --strict --deep 'build/ai-touchbar.app'
+          xcrun lipo 'build/ai-touchbar.app/Contents/MacOS/CodexTouchBar' -verify_arch arm64
+          xcrun lipo 'build/ai-touchbar.app/Contents/MacOS/CodexTouchBar' -verify_arch x86_64

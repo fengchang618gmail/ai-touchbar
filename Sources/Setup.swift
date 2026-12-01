@@ -29,7 +29,8 @@ struct HookInstaller {
 
     static func owns(_ handler: [String: Any]) -> Bool {
         guard let command = handler["command"] as? String else { return false }
-        return command.contains("/Codex Touch Bar.app/Contents/MacOS/CodexTouchBar")
+        return ["/ai-touchbar.app/Contents/MacOS/CodexTouchBar",
+                "/Codex Touch Bar.app/Contents/MacOS/CodexTouchBar"].contains(where: command.contains)
             && (command.hasSuffix(" --permission-hook") || command.hasSuffix(" --claude-hook")
                 || command.hasSuffix(" '--permission-hook'") || command.hasSuffix(" '--claude-hook'"))
     }

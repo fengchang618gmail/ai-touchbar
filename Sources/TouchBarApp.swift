@@ -52,7 +52,7 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if Bundle.main.bundleURL.path.hasPrefix("/Volumes/") || Bundle.main.bundleURL.path.contains("/AppTranslocation/") {
             let alert = NSAlert()
             alert.messageText = "请先安装到 Applications"
-            alert.informativeText = "退出后将 Codex Touch Bar 拖入 Applications（应用程序），再从那里打开。"
+            alert.informativeText = "退出后将 ai-touchbar 拖入 Applications（应用程序），再从那里打开。"
             alert.runModal()
             NSApp.terminate(nil)
             return
@@ -184,7 +184,7 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ("移除配置并退出…", #selector(removeSetup)),
             ("工作状态预览", #selector(previewWork)),
             ("双端审批演示", #selector(demo)),
-            ("退出 Codex Touch Bar", #selector(quit))
+            ("退出 ai-touchbar", #selector(quit))
         ]
         for (title, action) in actions {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
@@ -551,18 +551,24 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func quit() { NSApp.terminate(nil) }
 
     private func firstLaunchSetup() {
-        guard !UserDefaults.standard.bool(forKey: "setupCompletedV1") else { return }
+        guard !UserDefaults.standard.bool(forKey: "setupCompletedAiTouchbarV1") else { return }
+        let upgrading = UserDefaults.standard.bool(forKey: "setupCompletedV1")
+        let enableLogin = !upgrading || LoginStartup.status == .enabled || LoginStartup.status == .requiresApproval
         var lines = HookInstaller().apply()
-        do { try LoginStartup.setEnabled(true) }
-        catch { lines.append("自启动配置失败：\(error.localizedDescription)") }
+        do {
+            // The bundle ID is stable; rebind an enabled login item to the renamed bundle path.
+            if upgrading && enableLogin { try LoginStartup.setEnabled(false) }
+            if enableLogin { try LoginStartup.setEnabled(true) }
+        } catch { lines.append("自启动配置失败：\(error.localizedDescription)") }
         lines.append(LoginStartup.description)
         UserDefaults.standard.set(true, forKey: "setupCompletedV1")
+        UserDefaults.standard.set(true, forKey: "setupCompletedAiTouchbarV1")
         presentSetup(lines.joined(separator: "\n"))
     }
 
     private func presentSetup(_ result: String) {
         let alert = NSAlert()
-        alert.messageText = "GPT · Claude 安装检查"
+        alert.messageText = "ai-touchbar 安装检查"
         alert.informativeText = result + "\n\n菜单栏可查看状态、用量和审批。Touch Bar 会自动显示双卡。\n\nCodex 审批还需在 ChatGPT 设置 → Hooks 中信任“等待 Touch Bar 审批”。Claude 请新建 Code 会话。\n\n无需 API Key；本应用不上传会话或审批数据。"
         alert.addButton(withTitle: "开始使用")
         alert.addButton(withTitle: "打开使用说明")
@@ -610,6 +616,7 @@ final class TouchBarApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
         UserDefaults.standard.removeObject(forKey: "setupCompletedV1")
+        UserDefaults.standard.removeObject(forKey: "setupCompletedAiTouchbarV1")
         NSApp.terminate(nil)
     }
 

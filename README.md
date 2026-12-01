@@ -1,12 +1,12 @@
-# GPT · Claude Touch Bar
+# ai-touchbar
 
 **把 AI 状态、剩余额度、今日 token、模型与思考等级放到 Touch Bar，抬手处理审批。**
 
 一个原生 macOS 菜单栏 App。无需 API Key，无需 Python、Homebrew 或 Xcode。支持 Intel 和 Apple Silicon；没有 Touch Bar 的 Mac 同样可以通过菜单栏使用。
 
-[下载最新版安装包](https://github.com/fengchang618gmail/codex-touch-bar/releases/latest) · [English quick start](#english-quick-start) · [反馈问题](https://github.com/fengchang618gmail/codex-touch-bar/issues)
+[下载最新版安装包](https://github.com/fengchang618gmail/ai-touchbar/releases/latest) · [English quick start](#english-quick-start) · [反馈问题](https://github.com/fengchang618gmail/ai-touchbar/issues)
 
-## 1.0.4 界面预览
+## 界面预览
 
 ![v1.0.4 原生卡片预览：状态、今日 M 用量、5h / 7d 剩余、模型与 High 等级](docs/images/status-v1.0.4.png)
 
@@ -14,13 +14,17 @@
 
 **新图由 v1.0.4 生产版卡片绘制和原生审批控件直接渲染导出，不是实体 Touch Bar 截屏。** 首图使用生成时的本机显示字段快照；下方审批和滚动图使用示例数据。截图中的用量、额度及模型会随会话变化，不是固定值。[查看图片来源与生成方法](docs/images/README.md)
 
+项目现名 **ai-touchbar**，1.0.5 为更名版本；卡片布局与 1.0.4 一致。
+
 ## 三步安装
 
-1. 在 [Releases](https://github.com/fengchang618gmail/codex-touch-bar/releases/latest) 下载 `Codex-Touch-Bar-1.0.4-universal.dmg` 并打开。
-2. 把 **Codex Touch Bar** 拖入 **Applications（应用程序）**。
+1. 在 [Releases](https://github.com/fengchang618gmail/ai-touchbar/releases/latest) 下载 `ai-touchbar-1.0.5-universal.dmg` 并打开。
+2. 把 **ai-touchbar** 拖入 **Applications（应用程序）**。
 3. 从 Applications 双击打开。App 会自动配置本用户的审批 Hooks，并默认开启登录自启动。
 
 当前公开版本采用 ad-hoc 签名，**尚未经过 Apple 开发者签名和公证**。第一次打开若被系统拦截，请先尝试打开 App，再到 **系统设置 → 隐私与安全性 → 仍要打开** 确认。无需关闭 Gatekeeper 或执行终端命令。[Apple 官方说明](https://support.apple.com/102445)
+
+从旧版 Codex Touch Bar 升级时，先退出旧版，再安装并打开 `ai-touchbar.app`。应用会替换本项目旧名称的 Hooks，并保留原有登录自启动开关；确认新版正常后可移除旧 App。由于 Hook 路径改变，Codex 需要重新审查并信任，Claude Code 需要新建会话。
 
 首次配置后，还需要完成客户端自身的信任步骤：
 
@@ -134,14 +138,16 @@ Touch Bar 的跨应用常驻展示使用 macOS 私有接口，系统更新后可
 
 ## 从源码构建
 
+为兼容旧安装，内部 Bundle ID、可执行文件名与本机备份目录保留原标识。
+
 从源码构建需要 Xcode Command Line Tools；生成 DMG / ZIP 还会使用 Python 3 标准库。安装已发布的 App 不需要这些开发工具。
 
 ```bash
-git clone https://github.com/fengchang618gmail/codex-touch-bar.git
-cd codex-touch-bar
+git clone https://github.com/fengchang618gmail/ai-touchbar.git
+cd ai-touchbar
 ./scripts/test.sh
 ./build.sh
-# 输出 build/Codex Touch Bar.app，将它拖入 Applications 后打开
+# 输出 build/ai-touchbar.app，将它拖入 Applications 后打开
 ./scripts/package.sh
 # 输出 dist/ 中的 Universal DMG、ZIP 及 SHA256SUMS.txt
 ```
@@ -154,8 +160,8 @@ cd codex-touch-bar
 
 A native macOS companion for Codex and Claude: activity, remaining quota and explicit approval controls on the Touch Bar, with a menu bar fallback on other Macs.
 
-1. Download the Universal DMG from [Releases](https://github.com/fengchang618gmail/codex-touch-bar/releases/latest).
-2. Drag **Codex Touch Bar** into **Applications**, then open it there.
+1. Download the Universal DMG from [Releases](https://github.com/fengchang618gmail/ai-touchbar/releases/latest).
+2. Drag **ai-touchbar** into **Applications**, then open it there.
 3. Hooks and launch at login are configured automatically. Review and trust the Codex hook in ChatGPT Settings → Hooks; restart or create a Claude Code session.
 
 Requires macOS 13+. Intel and Apple Silicon binaries are included. This release is ad-hoc signed, **not Apple-notarized**; if macOS blocks it, use **System Settings → Privacy & Security → Open Anyway**. Core UI is currently in Chinese. Both cards show the last reported model and explicit reasoning effort (High/H, or unknown when unreported); long names are simplified first, then scroll within their own region. Claude model provenance is shown separately from aggregate daily usage. The updated README images are native-control renderings, with demonstrations labelled as sample data. No API keys, telemetry, network listener, Python or Homebrew required. Quota is shown as remaining percentages, not an estimated remaining token count. Used token totals are available only in details. Each card also shows today's local logged usage in M (one million tokens), starting at local midnight. Claude quota is shown as unknown, never inferred to be unlimited. Cowork usage is included when its audit result is reported; Cowork approvals remain unsupported. Only explicit approval permits an operation; timeout hands control back to the original client.

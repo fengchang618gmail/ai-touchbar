@@ -10,7 +10,7 @@ func expect(_ condition: @autoclosure () throws -> Bool, _ message: String) {
     checks += 1
     print("PASS: \(message)")
 }
-let binary = root.appendingPathComponent("O'Brien's Mac/Codex Touch Bar.app/Contents/MacOS/CodexTouchBar").path
+let binary = root.appendingPathComponent("O'Brien's Mac/ai-touchbar.app/Contents/MacOS/CodexTouchBar").path
 let installer = HookInstaller(home: root, binary: binary, environment: [:])
 let configDir = root.appendingPathComponent(".claude")
 try fm.createDirectory(at: configDir, withIntermediateDirectories: true)
@@ -27,6 +27,9 @@ let installed = try read(settings)
 let groups = (installed["hooks"] as! [String: Any])["PermissionRequest"] as! [[String: Any]]
 expect(installed["theme"] as? String == "dark", "unrelated user settings preserved")
 expect(groups.count == 2 && (groups[0]["hooks"] as! [[String: Any]]).count == 1, "third-party handler preserved, old handler replaced")
+let migrated = groups.flatMap { $0["hooks"] as? [[String: Any]] ?? [] }.filter(HookInstaller.owns)
+expect(migrated.count == 1 && migrated.first?["command"] as? String == HookInstaller.quote(binary) + " --claude-hook", "rename replaces old bundle path with exactly one new hook")
+expect(!HookInstaller.owns(["command": "'/Applications/other.app/Contents/MacOS/CodexTouchBar' --claude-hook"]), "rename preserves other app handlers sharing the executable name")
 expect(try !installer.update(.claude), "repeat install is idempotent")
 expect(try installer.update(.claude, remove: true), "uninstall removes managed hooks")
 let removed = try read(settings)

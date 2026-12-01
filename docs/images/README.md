@@ -18,7 +18,7 @@
 
 ```bash
 work_dir=$(mktemp -d)
-"$HOME/Applications/Codex Touch Bar.app/Contents/MacOS/CodexTouchBar" --bridge-status > "$work_dir/state.json"
+"$HOME/Applications/ai-touchbar.app/Contents/MacOS/CodexTouchBar" --bridge-status > "$work_dir/state.json"
 ./scripts/render-readme.sh "$work_dir/previews" "$work_dir/state.json"
 ```
 
