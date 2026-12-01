@@ -20,7 +20,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-The MIT license covers this project's code and original artwork. User-provided
-photographs in docs/images are for this project's documentation; they are not
-licensed for other reuse. Third-party trademarks and product imagery visible
-in those photographs remain the property of their respective owners.
+The MIT license covers this project's code and original app icon. Restored
+character artwork in Artwork/mascots and Resources/{codex,claude}-*.png, and
+those characters shown in documentation previews, are excluded from the MIT
+grant. User-provided photographs in docs/images are for this project's
+documentation and are not licensed for other reuse. Third-party characters,
+trademarks and product imagery remain the property of their respective owners.

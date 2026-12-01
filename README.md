@@ -8,17 +8,17 @@
 
 ## 界面预览
 
-![v1.0.4 原生卡片预览：状态、今日 M 用量、5h / 7d 剩余、模型与 High 等级](docs/images/status-v1.0.4.png)
+![v1.0.6 原生卡片预览：状态、今日 M 用量、5h / 7d 剩余、模型与 High 等级](docs/images/status-v1.0.6.png)
 
 左上是工作状态，右上是今日累计用量，左下是余量，右下是最近上报的模型与思考等级。GPT 两档余量使用 **`5h…% / 7d…%`** 分隔；Claude 查不到订阅额度时显示 **「余量未知」**。
 
-**预览基于 v1.0.4 生产版卡片和原生审批控件，不是实体 Touch Bar 截屏。** 首图基于本机显示字段快照编辑，Claude 模型文字替换为展示示例 `Sonnet 5 High`；下方审批和滚动图也使用示例数据。截图中的用量、额度及模型会随会话变化，不是固定值。[查看图片来源与生成方法](docs/images/README.md)
+**预览基于 v1.0.6 生产版卡片和原生审批控件，不是实体 Touch Bar 截屏。** 首图沿用本机显示字段快照，Claude 模型使用展示示例 `Sonnet 5 High`；下方审批和滚动图也使用示例数据。截图中的用量、额度及模型会随会话变化，不是固定值。[查看图片来源与生成方法](docs/images/README.md)
 
-项目现名 **ai-touchbar**，1.0.5 为更名版本；卡片布局与 1.0.4 一致。
+项目现名 **ai-touchbar**。1.0.6 恢复早期截图中的角色样式，保留现有余量、今日用量、模型与审批布局。
 
 ## 三步安装
 
-1. 在 [Releases](https://github.com/fengchang618gmail/ai-touchbar/releases/latest) 下载 `ai-touchbar-1.0.5-universal.dmg` 并打开。
+1. 在 [Releases](https://github.com/fengchang618gmail/ai-touchbar/releases/latest) 下载 `ai-touchbar-1.0.6-universal.dmg` 并打开。
 2. 把 **ai-touchbar** 拖入 **Applications（应用程序）**。
 3. 从 Applications 双击打开。App 会自动配置本用户的审批 Hooks，并默认开启登录自启动。
 
@@ -64,7 +64,7 @@ Claude 卡兼容终端 Code、VS Code 和 Claude Desktop 本地 Code / Agent；*
 
 名称能放下时静止显示；放不下时先简化常见前缀、日期后缀和推理档位，例如 `gpt-6.1-sol · high` 可以简化为 `GPT6.1Sol H`，保留版本、系列和档位。仍超长时只在模型区域内缓慢往返滚动，开头和结尾各停留 1.5 秒。完整标识可在用量 / 状态详情中查看，也保留在辅助功能标签中。
 
-![模型区域横向往返滚动演示，使用示例模型与示例用量](docs/images/model-scroll-v1.0.4.gif)
+![模型区域横向往返滚动演示，使用示例模型与示例用量](docs/images/model-scroll-v1.0.6.gif)
 
 *长名称演示：只有右下角模型名滚动，状态、余量和今日用量保持不动。图中为示例模型及示例数据。*
 
@@ -87,11 +87,11 @@ Claude 卡兼容终端 Code、VS Code 和 Claude Desktop 本地 Code / Agent；*
 
 **等待处理：** 两张卡分别提示审批，保留今日用量与模型信息。
 
-![v1.0.4 等待审批的原生卡片演示](docs/images/approval-waiting-v1.0.4.png)
+![v1.0.6 等待审批的原生卡片演示](docs/images/approval-waiting-v1.0.6.png)
 
 **展开操作：** 点卡片后显示操作摘要和「同意 / 拒绝」，点角色可收起。
 
-![v1.0.4 展开的原生审批控件：操作摘要、同意、拒绝](docs/images/approval-actions-v1.0.4.png)
+![v1.0.6 展开的原生审批控件：操作摘要、同意、拒绝](docs/images/approval-actions-v1.0.6.png)
 
 *以上为同一套生产版原生控件导出的审批演示，图中命令与数值均为示例，不会实际执行。*
 
@@ -102,7 +102,7 @@ Claude 卡兼容终端 Code、VS Code 和 Claude Desktop 本地 Code / Agent；*
 <details>
 <summary>早期实拍参考（旧版外观与已用量口径）</summary>
 
-下面三张照片由作者提供，拍摄于早期版本。它们展示实体 Touch Bar 的使用位置与审批方式；当前版已增加今日 M 用量、模型 / 思考等级和剩余额度分隔，请以上方 v1.0.4 原生界面预览为准。
+下面三张照片由作者提供，拍摄于早期版本。它们展示实体 Touch Bar 的使用位置与审批方式；当前版已增加今日 M 用量、模型 / 思考等级和剩余额度分隔，请以上方 v1.0.6 原生界面预览为准。
 
 ![早期实拍：实体 Touch Bar 上的双卡](docs/images/usage.jpg)
 
@@ -112,7 +112,7 @@ Claude 卡兼容终端 Code、VS Code 和 Claude Desktop 本地 Code / Agent；*
 
 </details>
 
-随包角色是项目原创的蓝色机器人和橙色小螃蟹。早期实拍中出现的客户端界面、品牌和标识属于各自权利人；本项目与 OpenAI、Anthropic、Apple 无隶属关系。
+角色已恢复为早期截图中的蓝色圆头机器人和橙色 Clawd 风格。Clawd 对应 Claude Code 的角色；蓝色机器人尚未核实为 OpenAI 官方素材，不标为 GPT 官方 Logo。角色素材及第三方标识不纳入代码的 MIT 授权，详见[素材来源](Artwork/README.md)。本项目与 OpenAI、Anthropic、Apple 无隶属关系。
 
 ## 开机自启动、修复与卸载
 
@@ -152,7 +152,7 @@ cd ai-touchbar
 # 输出 dist/ 中的 Universal DMG、ZIP 及 SHA256SUMS.txt
 ```
 
-`ARCHS=arm64 ./build.sh` 可仅编译本机架构。默认同时编译 `arm64` 和 `x86_64`，最低部署目标为 macOS 13。角色源文件在 `scripts/sprites.swift`，应用图标源文件在 `scripts/icon.swift`，可使用系统 Swift 重建。
+`ARCHS=arm64 ./build.sh` 可仅编译本机架构。默认同时编译 `arm64` 和 `x86_64`，最低部署目标为 macOS 13。角色原文件在 `Artwork/mascots/`，`scripts/sprites.swift` 可原样导出至 `Resources/`；应用图标源文件在 `scripts/icon.swift`，可使用系统 Swift 重建。
 
 有 Developer ID 证书时可通过 `CODE_SIGN_IDENTITY` 签名，配合已保存的 `NOTARY_PROFILE` 公证；未设置时只做 ad-hoc 签名，不会声称已经公证。GitHub Actions 的 CI 执行原生测试和 Universal 构建；手动 Release 工作流产出未经 Apple 公证的安装包。
 
@@ -166,4 +166,4 @@ A native macOS companion for Codex and Claude: activity, remaining quota and exp
 
 Requires macOS 13+. Intel and Apple Silicon binaries are included. This release is ad-hoc signed, **not Apple-notarized**; if macOS blocks it, use **System Settings → Privacy & Security → Open Anyway**. Core UI is currently in Chinese. Both cards show the last reported model and explicit reasoning effort (High/H, or unknown when unreported); long names are simplified first, then scroll within their own region. Claude model provenance is shown separately from aggregate daily usage. The updated README images are native-control renderings, with demonstrations labelled as sample data. No API keys, telemetry, network listener, Python or Homebrew required. Quota is shown as remaining percentages, not an estimated remaining token count. Used token totals are available only in details. Each card also shows today's local logged usage in M (one million tokens), starting at local midnight. Claude quota is shown as unknown, never inferred to be unlimited. Cowork usage is included when its audit result is reported; Cowork approvals remain unsupported. Only explicit approval permits an operation; timeout hands control back to the original client.
 
-Code and original artwork: [MIT](LICENSE). Documentation photographs are excluded from the reuse license.
+Code and original app icon: [MIT](LICENSE). Restored third-party character sprites and documentation photographs are excluded; see [artwork provenance](Artwork/README.md).
