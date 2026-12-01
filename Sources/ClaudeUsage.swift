@@ -17,6 +17,12 @@ final class ClaudeUsageMonitor {
     private var candidate: URL?
     private var signature: String?
     private var cached: ClaudeUsage?
+    private var activePath: String?
+    private var inode: UInt64?
+    private var offset: UInt64 = 0
+    private var remaining = Data()
+    private var messages: [String: Int] = [:]
+    private var partial = false
 
     init(directory: URL? = nil) {
         let config = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"].flatMap { $0.isEmpty ? nil : $0 }
@@ -47,24 +53,43 @@ final class ClaudeUsageMonitor {
         guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? file.close() }
         let limit: UInt64 = 8_388_608
-        let partial = size > limit
+        let fileID = (info[.systemFileNumber] as? NSNumber)?.uint64Value
+        let reset = activePath != url.path || inode != fileID || size < offset
+            || (size == offset && next != signature) || size - min(size, offset) > limit
         do {
-            if partial { try file.seek(toOffset: size - limit) }
-            let data = try file.read(upToCount: Int(min(size, limit))) ?? Data()
-            var lines = data.split(separator: 10)
-            if partial && !lines.isEmpty { lines.removeFirst() }
-            // Streaming updates can repeat the same message ID. Keep the latest usage for each ID.
-            var messages: [String: Int] = [:]
-            for line in lines {
-                guard let item = (try? JSONSerialization.jsonObject(with: Data(line))) as? [String: Any],
-                      item["type"] as? String == "assistant",
-                      let message = item["message"] as? [String: Any],
-                      let id = message["id"] as? String,
-                      let usage = message["usage"] as? [String: Any] else { continue }
-                let value = ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"]
-                    .compactMap { usage[$0] as? Int }.filter { $0 >= 0 }.reduce(0, +)
-                messages[id] = value
+            var skipFirst = false
+            if reset {
+                messages.removeAll()
+                remaining.removeAll()
+                offset = size > limit ? size - limit : 0
+                partial = offset > 0
+                skipFirst = partial
+                activePath = url.path
+                inode = fileID
             }
+            try file.seek(toOffset: offset)
+            let data = try file.read(upToCount: Int(min(size - offset, limit))) ?? Data()
+            offset += UInt64(data.count)
+            remaining.append(data)
+            var start = remaining.startIndex
+            while let newline = remaining[start...].firstIndex(of: 10) {
+                let line = remaining[start..<newline]
+                if !skipFirst,
+                   let item = (try? JSONSerialization.jsonObject(with: Data(line))) as? [String: Any],
+                   item["type"] as? String == "assistant",
+                   let message = item["message"] as? [String: Any],
+                   let id = message["id"] as? String,
+                   let usage = message["usage"] as? [String: Any] {
+                    let value = ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"]
+                        .compactMap { usage[$0] as? Int }.filter { $0 >= 0 }.reduce(0, +)
+                    messages[id] = value
+                }
+                skipFirst = false
+                start = remaining.index(after: newline)
+            }
+            remaining = Data(remaining[start...])
+            if remaining.count > Int(limit) { remaining.removeAll(); partial = true }
+
             cached = messages.isEmpty ? nil : ClaudeUsage(tokens: messages.values.reduce(0, +), partial: partial)
             signature = next
             return cached

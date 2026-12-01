@@ -34,7 +34,7 @@
 | 同意 / 拒绝审批 | 客户端发出的 `PermissionRequest` Hooks | Claude Code / Desktop 本地 Code 的 `PermissionRequest` Hooks |
 | 没有 Touch Bar | 菜单栏查看与审批窗口 | 菜单栏查看与审批窗口 |
 
-Claude token 来自本机 `~/.claude/projects/` 日志，按消息 ID 去重，不代表 Cowork 或全账户用量。超过 8 MB 的单个会话只统计尾部并标注「片段」。尚无日志时显示暂无记录，不估算额度。
+Claude token 来自本机 `~/.claude/projects/` 日志，按消息 ID 去重，不代表 Cowork 或全账户用量。首次读取超过 8 MB 的单个会话时只统计尾部并标注「片段」；之后增量更新，避免反复扫描整份日志。尚无日志时显示暂无记录，不估算额度。
 
 GPT 的百分比是**已用**额度。token 为日志中的会话累计用量，包含重复上下文和缓存等客户端计数，不代表账单金额或本次回答字数。最新活跃会话优先，最多检查近期 8 条索引记录和今天 / 昨天的最近 4 个日志；不是全账户或所有历史聊天的汇总。
 
